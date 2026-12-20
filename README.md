@@ -33,7 +33,7 @@ The app has three tabs: **Today** (the daily basket, streak, goal ring, On This 
 
 | Feature | How it works here |
 |---|---|
-| **Swipe to sort** | Full-screen cards with drag rotation, KEEP / ARCHIVE / LATER stamps and an edge glow that grows with the drag. Right keeps, left archives, up means "Maybe later". A glass action dock mirrors the gestures. Videos and Live Photos are swipeable too. |
+| **Swipe to sort** | Full-screen cards with drag rotation, KEEP / ARCHIVE / LATER stamps and an edge glow that grows with the drag. Right keeps, left archives, up means "Maybe later". A glass action dock mirrors the gestures. Videos and Live Photos are swipeable too, and play inline on the top card. |
 | **Archive and one-tap cleanup** | Left swipes collect in the Archive (a sheet from the Today toolbar). Restore single items or a multi-selection, or tap **Empty Archive**. Deletion goes through the system PhotoKit confirmation, so items land in Recently Deleted for 30 days. The Archive is stored in SwiftData and survives app kills. |
 | **Undo** | Multi-level undo for swipes and favorite toggles. Nothing is deleted until you empty the Archive and confirm. |
 | **Favorite sync** | Double-tap a card for a heart burst. The favorite flag is written to Apple Photos. |
@@ -68,7 +68,8 @@ All of these run on the device. Vision work happens in a background engine (`Cor
 - **Rewind**. A 9:16 1080×1920 slideshow of up to 20 photos (a trip, the photos you kept this month or your favorites), 1.5 s each with Ken Burns pans and 0.3 s cross-fades, plus an optional serif title card. It's written frame by frame with `AVAssetWriter` (H.264, 30 fps, no audio), then shared or saved to Photos.
 - **Video Shrink**. Lists every video by size, largest first, with an estimated saving. Re-encode with *1080p HEVC*, *720p* (H.264, because AVFoundation has no HEVC 720p preset) or *Original size HEVC*, and optionally trim with a two-thumb slider. The smaller copy is saved as a new asset with the original's date, location and favorite flag. You can then move the original to the Archive.
 - **Garden of Memories and achievements** (Me). A procedural night meadow drawn with `Canvas`. Sorted photos make it lusher, finished months and sorting plant flowers, freed gigabytes grow trees, the current streak lights lanterns and unlocked achievements add fireflies. There are 14 achievements (First Bite, Century, Thousand Club, Screenshot Slayer, Gigabyte Gardener, 10 GB Club, Warm Basket, Week of Picnics, Monthly Ritual, Month Master, Season Sweeper, Decade Diver, Basket Regular, Heart Collector) with progress rings and an unlock toast.
-- **Gentle Mode** (Settings → Feel). A calmer app for anyone who finds it overwhelming: cross-fades instead of throws and springs, no card rotation, no confetti, a static background and garden, and a muted swiper glow. It behaves like the system Reduce Motion setting, which Picnic also respects. The swiper has VoiceOver custom actions (Keep, Archive, Maybe later, Favorite, Add to album, Undo, View full screen), and text uses Dynamic Type through `Font.custom(_:size:relativeTo:)`.
+- **Video autoplay in the swiper**. When a video reaches the top of the deck it plays right in the card, muted and looping, with a glass mute button (remembered app-wide), play/pause, a thin position bar and a small ring while an iCloud video downloads. The next two videos are fetched ahead so they start instantly, and only one plays at a time. Tap still opens full screen, which continues from the same moment. Live Photos play their motion once. Settings → Videos → Autoplay videos: On, On Wi-Fi only (no iCloud downloads on cellular or in Low Data Mode) or Off.
+- **Gentle Mode** (Settings → Feel). A calmer app for anyone who finds it overwhelming: cross-fades instead of throws and springs, no card rotation, no confetti, a static background and garden, and a muted swiper glow. It behaves like the system Reduce Motion setting, which Picnic also respects. The swiper has VoiceOver custom actions (Keep, Archive, Maybe later, Favorite, Add to album, Undo, View full screen, plus Play/Pause and Mute/Unmute on videos), and text uses Dynamic Type through `Font.custom(_:size:relativeTo:)`.
 - **Siri and Shortcuts**. Three App Intents with Siri phrases: **Start a Picnic** (opens today's basket, or On This Day as a fallback), **Shuffle My Photos**, and **How Much Space Have I Freed**, which answers without opening the app (space freed, cleanups, what's waiting in the Archive, streak). Deep links also work: `picnic://deck/onThisDay`, `picnic://deck/shuffle`, `picnic://deck/screenshots`, `picnic://deck/month/2021-07`, `picnic://deck/album/<id>`, `picnic://archive`, `picnic://settings` and `picnic://tab/<today|explore|me>`.
 - **In-app self-update** (Settings → Updates). No account or token needed: Picnic checks this public repo's rolling `latest` release at launch (at most every 6 hours) and shows a banner when a newer build exists. Inside LiveContainer it downloads the IPA, verifies its size and SHA-256, unpacks and validates it, swaps it in for the running bundle with rollback, and hands off to LiveContainer, which re-signs it. Any failure gets a diagnostics screen and fallbacks. See [docs/SELF_UPDATE.md](docs/SELF_UPDATE.md).
 
@@ -93,7 +94,7 @@ The design system lives in `Picnic/DesignSystem`. Features use these tokens inst
 - The network is touched only in these cases:
   - **Self-update**: anonymous downloads of `version.json` and the IPA from this repo's public release links on `github.com` and GitHub's storage host. Nothing identifies you beyond your IP address. If you add the optional token, checks go to `api.github.com` with it instead. The token is only ever sent to `api.github.com`, is dropped when GitHub redirects to storage, is kept in the Keychain on this device only and never appears in logs or diagnostics.
   - **Reverse geocoding** with Apple's `CLGeocoder` for Memory Map trip names and the info sheet's place line. This sends a coordinate to Apple. Results are cached and rate-limited.
-  - **iCloud Photos downloads** that iOS performs when you open a full-resolution photo or shrink a video that is only in iCloud. Background analysis never downloads, so iCloud-only photos are skipped.
+  - **iCloud Photos downloads** that iOS performs when you open a full-resolution photo, a video autoplays in the swiper (not on cellular with "On Wi-Fi only") or you shrink a video that is only in iCloud. Background analysis never downloads, so iCloud-only photos are skipped.
 
 ## Requirements
 
@@ -190,6 +191,7 @@ The app requires `version`, `build`, `size` and `sha256`. It also accepts `build
     ├── Core/
     │   ├── Analysis/             AnalysisEngine (actor), ImageAnalyzer (Vision/Core Image), clustering,
     │   │                         thresholds, Best Shot scoring, snapshot, writer, monitor, launch driver
+    │   ├── Network/              NetworkMonitor (NWPathMonitor, for Wi-Fi-only autoplay)
     │   ├── Models/               SwiftData models, enums, PicnicStore container + common queries
     │   ├── Photos/               PhotoLibraryService (PhotoKit), DeckSource, YearMonth
     │   ├── Settings/             AppSettings (UserDefaults keys), AppearanceMode
@@ -202,7 +204,7 @@ The app requires `version`, `build`, `size` and `sha256`. It also accepts `build
     │   └── Haptics/
     ├── Features/
     │   ├── Today/  Explore/  Me/            the three tabs
-    │   ├── Swiper/                          card deck, album picker, info sheet, zoom, heart burst
+    │   ├── Swiper/                          card deck, inline video autoplay, album picker, info sheet, zoom, heart burst
     │   ├── Archive/  SessionSummary/  Compare/  Albums/
     │   ├── Onboarding/  Settings/  Stats/
     │   ├── SmartStacks/  Search/  People/  MemoryMap/  Basket/
