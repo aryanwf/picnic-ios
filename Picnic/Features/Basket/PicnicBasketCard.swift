@@ -9,6 +9,8 @@ struct PicnicBasketCard: View {
     let isBuilding: Bool
     let canRead: Bool
     var onStart: () -> Void
+    /// Shown instead of Start/Continue once the basket is finished.
+    var onBonusShuffle: () -> Void
 
     private var total: Int { basketProgress?.total ?? 0 }
     private var done: Int { basketProgress?.done ?? 0 }
@@ -22,9 +24,14 @@ struct PicnicBasketCard: View {
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text("Today's basket")
                         .picnicLabel()
-                    Text(isComplete ? "Basket cleared" : "Picnic Basket")
+                    Text(isComplete ? "Basket finished \u{1F389}" : "Picnic Basket")
                         .font(PicnicFont.display(38, italic: isComplete))
                         .foregroundStyle(PicnicColor.textPrimary)
+                    if isComplete, let basketProgress {
+                        Text(Self.statsLine(basketProgress))
+                            .font(PicnicFont.subheadline.weight(.semibold))
+                            .foregroundStyle(PicnicColor.textPrimary)
+                    }
                     Text(subtitle)
                         .font(PicnicFont.subheadline)
                         .foregroundStyle(PicnicColor.textSecondary)
@@ -40,11 +47,18 @@ struct PicnicBasketCard: View {
             }
 
             HStack(spacing: Spacing.sm) {
-                Button(action: onStart) {
-                    Label(buttonTitle, systemImage: isComplete ? "arrow.counterclockwise" : "play.fill")
+                if isComplete {
+                    Button(action: onBonusShuffle) {
+                        Label("Bonus shuffle", systemImage: "shuffle")
+                    }
+                    .buttonStyle(.picnicPrimary(fullWidth: false))
+                } else {
+                    Button(action: onStart) {
+                        Label(buttonTitle, systemImage: "play.fill")
+                    }
+                    .buttonStyle(.picnicPrimary(fullWidth: false))
+                    .disabled(basket == nil || basketProgress == nil)
                 }
-                .buttonStyle(.picnicPrimary(fullWidth: false))
-                .disabled(basket == nil)
 
                 if basket != nil {
                     NavigationLink {
@@ -86,13 +100,22 @@ struct PicnicBasketCard: View {
         if !canRead { return "Allow photo access to pack your basket." }
         if isBuilding && basket == nil { return "Packing today's basket..." }
         guard basket != nil else { return "Nothing to pack yet. Take some photos!" }
-        if isComplete { return "All \(total) sorted. Come back tomorrow for a new one." }
+        if isComplete { return "All \(BasketProgress.photos(total)) sorted. Come back tomorrow for a new basket." }
         let minutes = max(1, Int((Double(remaining) * 6 / 60).rounded()))
         return "\(BasketProgress.photos(remaining)) left \u{00B7} about \(minutes) min"
     }
 
     private var buttonTitle: String {
-        if isComplete { return "Again" }
-        return done > 0 ? "Continue" : "Start"
+        done > 0 ? "Continue" : "Start"
+    }
+
+    /// Today's basket stats: "12 kept · 8 archived · 41.2 MB to free". Photos already deleted from the
+    /// library count as archived (that's how they left).
+    static func statsLine(_ progress: BasketProgress) -> String {
+        var parts = ["\(progress.kept.formatted()) kept", "\((progress.archived + progress.removed).formatted()) archived"]
+        if progress.archivedBytes > 0 {
+            parts.append("\(ByteFormatter.string(progress.archivedBytes)) to free")
+        }
+        return parts.joined(separator: " \u{00B7} ")
     }
 }
