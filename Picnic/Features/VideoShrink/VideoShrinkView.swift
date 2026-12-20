@@ -1,5 +1,6 @@
 import Observation
 import Photos
+import SwiftData
 import SwiftUI
 
 /// Measures every video in the library and keeps them sorted by size, largest first.
@@ -11,6 +12,8 @@ final class VideoListModel {
     private(set) var total = 0
     private(set) var isLoading = false
     private(set) var hasLoaded = false
+    /// Copies made by Video Shrink, left out of the list so nothing gets shrunk twice.
+    private(set) var hiddenCopyCount = 0
 
     var totalBytes: Int64 { items.reduce(Int64(0)) { $0 + $1.bytes } }
 
@@ -20,7 +23,8 @@ final class VideoListModel {
         }
     }
 
-    func load(_ photos: PhotoLibraryService, force: Bool = false) async {
+    /// `shrunkCopyIDs` are the copies the store knows about; copies are also recognized by their file name.
+    func load(_ photos: PhotoLibraryService, shrunkCopyIDs: Set<String>, force: Bool = false) async {
         guard photos.authorization.canRead, !isLoading, force || !hasLoaded else { return }
         isLoading = true
         defer {
@@ -31,6 +35,7 @@ final class VideoListModel {
         let fetch = photos.fetchAllAssets(mediaTypes: [.video], ascending: false)
         total = fetch.count
         measured = 0
+        hiddenCopyCount = 0
         var collected: [ShrinkVideoItem] = []
         collected.reserveCapacity(fetch.count)
         var index = 0
@@ -41,7 +46,9 @@ final class VideoListModel {
             let measuredBatch: [ShrinkVideoItem] = await Task.detached(priority: .userInitiated) {
                 batch.map { ShrinkVideoItem(asset: $0) }
             }.value
-            collected.append(contentsOf: measuredBatch)
+            let originals = measuredBatch.filter { !$0.hasShrinkFilename && !shrunkCopyIDs.contains($0.id) }
+            hiddenCopyCount += measuredBatch.count - originals.count
+            collected.append(contentsOf: originals)
             index = end
             measured = end
             items = collected.sorted { $0.bytes > $1.bytes }
@@ -56,12 +63,15 @@ final class VideoListModel {
 /// Video trim & shrink (spec N8): the biggest videos first, each with an estimated saving.
 struct VideoShrinkView: View {
     @Environment(PhotoLibraryService.self) private var photos
+    @Environment(\.modelContext) private var modelContext
     @State private var model = VideoListModel()
 
     var body: some View {
         Group {
             if !photos.authorization.canRead {
                 FeaturePlaceholder(title: "No photo access", systemImage: "lock", message: "Allow photo access in Settings to find your biggest videos.")
+            } else if model.hasLoaded && model.items.isEmpty && model.hiddenCopyCount > 0 {
+                FeaturePlaceholder(title: "All shrunk", systemImage: "checkmark.circle", message: "Your only videos are copies Picnic already shrank.")
             } else if model.hasLoaded && model.items.isEmpty {
                 FeaturePlaceholder(title: "No videos", systemImage: "film", message: "There are no videos in your library.")
             } else {
@@ -71,8 +81,8 @@ struct VideoShrinkView: View {
         .picnicBackground()
         .navigationTitle("Shrink Videos")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await model.load(photos) }
-        .refreshable { await model.load(photos, force: true) }
+        .task { await model.load(photos, shrunkCopyIDs: modelContext.shrunkCopyIDs()) }
+        .refreshable { await model.load(photos, shrunkCopyIDs: modelContext.shrunkCopyIDs(), force: true) }
     }
 
     private var list: some View {
@@ -92,6 +102,15 @@ struct VideoShrinkView: View {
                             .monospacedDigit()
                             .foregroundStyle(PicnicColor.textSecondary)
                     }
+                }
+
+                if model.hiddenCopyCount > 0 {
+                    Label(
+                        model.hiddenCopyCount == 1 ? "1 already-shrunk copy hidden" : "\(model.hiddenCopyCount) already-shrunk copies hidden",
+                        systemImage: "arrow.down.right.and.arrow.up.left"
+                    )
+                    .font(PicnicFont.footnote)
+                    .foregroundStyle(PicnicColor.textTertiary)
                 }
 
                 ForEach(model.items) { item in

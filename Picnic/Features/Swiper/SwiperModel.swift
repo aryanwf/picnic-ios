@@ -73,6 +73,8 @@ final class SwiperModel {
     private(set) var images: [String: UIImage] = [:]
     private(set) var tint: Color?
     private(set) var favoriteIDs: Set<String> = []
+    /// Copies saved by Video Shrink (badged on the card).
+    private(set) var shrunkCopyIDs: Set<String> = []
 
     private(set) var keptCount: Int = 0
     private(set) var archivedCount: Int = 0
@@ -129,6 +131,7 @@ final class SwiperModel {
     var canUndo: Bool { !history.isEmpty }
 
     func isFavorite(_ asset: PHAsset) -> Bool { favoriteIDs.contains(asset.localIdentifier) }
+    func isShrunkCopy(_ asset: PHAsset) -> Bool { shrunkCopyIDs.contains(asset.localIdentifier) }
 
     // MARK: Loading
 
@@ -143,6 +146,7 @@ final class SwiperModel {
         // Kept and archived assets are skipped. "Later" assets come back on another day.
         assets = DeckEligibility.eligible(fetched, handled: context.handledAssetIDs())
         favoriteIDs = Set(assets.filter { $0.isFavorite }.map { $0.localIdentifier })
+        shrunkCopyIDs = context.shrunkCopyIDs()
         index = 0
         isLoading = false
         prefetch()

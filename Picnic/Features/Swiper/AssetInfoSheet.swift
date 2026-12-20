@@ -1,6 +1,7 @@
 import CoreLocation
 import MapKit
 import Photos
+import SwiftData
 import SwiftUI
 
 /// Details for one asset: date, place (with a small map), file size, dimensions and type.
@@ -8,8 +9,10 @@ struct AssetInfoSheet: View {
     let asset: PHAsset
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
     @State private var byteSize: AssetSize?
     @State private var fileName: String?
+    @State private var isShrunkCopy = false
     @State private var placeName: String?
 
     var body: some View {
@@ -40,6 +43,10 @@ struct AssetInfoSheet: View {
                             if let fileName {
                                 Divider().overlay(PicnicColor.stroke)
                                 row("File", value: fileName, systemImage: "doc")
+                            }
+                            if isShrunkCopy {
+                                Divider().overlay(PicnicColor.stroke)
+                                row("Shrunk", value: "Smaller copy made by Picnic", systemImage: "arrow.down.right.and.arrow.up.left")
                             }
                             if asset.isFavorite {
                                 Divider().overlay(PicnicColor.stroke)
@@ -126,9 +133,13 @@ struct AssetInfoSheet: View {
     private func loadDetails() async {
         let target = asset
         byteSize = await AssetSizeProvider.shared.size(of: target)
-        fileName = await Task.detached(priority: .userInitiated) { () -> String? in
-            PHAssetResource.assetResources(for: target).first?.originalFilename
+        let file = await Task.detached(priority: .userInitiated) { () -> (name: String?, isShrink: Bool) in
+            let resources = PHAssetResource.assetResources(for: target)
+            return (resources.first?.originalFilename, ShrunkCopy.hasShrinkFilename(resources))
         }.value
+        fileName = file.name
+        isShrunkCopy = modelContext.assetRecord(id: target.localIdentifier)?.shrunkFromAssetID != nil
+            || (target.isVideo && file.isShrink)
 
         if let location = asset.location {
             let placemarks = try? await CLGeocoder().reverseGeocodeLocation(location)
