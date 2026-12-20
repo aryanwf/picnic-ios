@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Key.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettings.Key.gentleMode) private var gentleMode = false
     @AppStorage(AppSettings.Key.videoAutoplay) private var videoAutoplayRaw = VideoAutoplayMode.on.rawValue
+    @AppStorage(AppSettings.Key.showFileSizes) private var showFileSizes = true
     @AppStorage(AppSettings.Key.dailyGoalCount) private var dailyGoal = DailyGoal.defaultValue
     @AppStorage(AppSettings.Key.dailyReminderOn) private var reminderOn = false
     @AppStorage(AppSettings.Key.dailyReminderHour) private var reminderHour = DailyReminder.defaultHour
@@ -78,10 +79,11 @@ struct SettingsView: View {
                         Text(mode.title).tag(mode.rawValue)
                     }
                 }
+                Toggle("Show file sizes", isOn: $showFileSizes)
             } header: {
-                Text("Videos")
+                Text("Swiping")
             } footer: {
-                Text("Videos play on their own when they reach the top of the deck, muted until you turn the sound on, and Live Photos play their motion once. \"On Wi-Fi only\" skips iCloud downloads on cellular and in Low Data Mode.")
+                Text("Videos play on their own when they reach the top of the deck, muted until you turn the sound on, and Live Photos play their motion once. \"On Wi-Fi only\" skips iCloud downloads on cellular and in Low Data Mode. File sizes show how much space each photo or video takes, including a Live Photo's video and an edit's original.")
             }
 
             Section {
