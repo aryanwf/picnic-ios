@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(AppState.self) private var appState
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.modelContext) private var modelContext
     @AppStorage(AppSettings.Key.hasCompletedOnboarding) private var hasCompletedOnboarding = false
     @AppStorage(AppSettings.Key.appearance) private var appearanceRaw = AppearanceMode.dark.rawValue
 
@@ -52,6 +53,9 @@ struct RootView: View {
         .preferredColorScheme(appearance.colorScheme)
         .onOpenURL { url in
             appState.handle(url: url)
+        }
+        .onAppear {
+            IntentRouter.shared.attach(appState: appState, container: modelContext.container, photos: photos)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
