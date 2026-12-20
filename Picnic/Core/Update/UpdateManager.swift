@@ -47,7 +47,11 @@ final class UpdateManager {
 
     private(set) var toastMessage: String?
     private(set) var dismissedBannerKey: String?
+    /// Release notes of the build that's running, when known (after an in-app update or a check that found it).
+    private(set) var runningNotes: RunningNotes?
     var isSheetPresented = false
+    /// "What's new" for the running build, opened from the "Updated to X" toast.
+    var isWhatsNewPresented = false
 
     @ObservationIgnored private var ipaAssetURL: URL?
     @ObservationIgnored private var installTask: Task<Void, Never>?
@@ -62,6 +66,7 @@ final class UpdateManager {
         autoCheckEnabled = defaults.object(forKey: UpdateConfig.Key.autoCheck) as? Bool ?? true
         lastCheck = defaults.object(forKey: UpdateConfig.Key.lastCheck) as? Date
         dismissedBannerKey = defaults.string(forKey: UpdateConfig.Key.dismissedBanner)
+        runningNotes = RunningNotes.load()
         environment = LiveContainerEnvironment.current()
     }
 
@@ -163,6 +168,7 @@ final class UpdateManager {
         manifestJSON = latest.manifestJSON
         ipaAssetURL = latest.ipaAssetURL
         UserDefaults.standard.set(latest.manifestData, forKey: UpdateConfig.Key.cachedManifest)
+        rememberNotesIfRunning(latest.manifest)
         let newer = latest.manifest.isNewerThanRunningApp
         checkStatus = newer ? .available : .upToDate
         log.add("Remote \(latest.manifest.displayVersion) [\(latest.manifest.shortCommit ?? "?")], local \(LocalVersion.display): \(newer ? "update available" : "up to date")")
@@ -180,6 +186,7 @@ final class UpdateManager {
               let cached = try? JSONDecoder().decode(UpdateManifest.self, from: data) else { return }
         manifest = cached
         manifestJSON = String(data: data, encoding: .utf8)
+        rememberNotesIfRunning(cached)
         if cached.isNewerThanRunningApp {
             checkStatus = .available
             log.add("Cached manifest: \(cached.displayVersion) is still newer than \(LocalVersion.display)")
@@ -261,7 +268,7 @@ final class UpdateManager {
         toastMessage = message
         Haptics.success()
         toastTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(self?.runningNotes?.hasNotes == true ? 7 : 4))
             guard !Task.isCancelled else { return }
             self?.toastMessage = nil
         }
@@ -270,6 +277,22 @@ final class UpdateManager {
     func dismissToast() {
         toastTask?.cancel()
         toastMessage = nil
+    }
+
+    /// Tapping the "Updated to X" toast: show the running build's notes if there are any.
+    func toastTapped() {
+        dismissToast()
+        if runningNotes?.hasNotes == true {
+            isWhatsNewPresented = true
+        }
+    }
+
+    private func rememberNotesIfRunning(_ manifest: UpdateManifest) {
+        guard manifest.version == LocalVersion.version, manifest.build == LocalVersion.buildNumber else { return }
+        let notes = RunningNotes(version: manifest.version, build: manifest.build, display: manifest.displayVersion, notes: manifest.notes ?? "")
+        guard notes != runningNotes else { return }
+        runningNotes = notes
+        notes.save()
     }
 
     private func showPendingToastIfNeeded() {
@@ -281,6 +304,11 @@ final class UpdateManager {
         let display = pending["display"] as? String ?? "\(version) (\(build))"
         if version == LocalVersion.version, build == LocalVersion.buildNumber {
             log.add("Update finished: now running \(LocalVersion.display)")
+            if let notes = pending["notes"] as? String {
+                let running = RunningNotes(version: version, build: build, display: display, notes: notes)
+                runningNotes = running
+                running.save()
+            }
             showToast("Updated to \(display)")
         } else {
             log.warn("Expected \(display) after the update, but running \(LocalVersion.display)")
@@ -422,7 +450,7 @@ final class UpdateManager {
             finish(.install)
 
             UserDefaults.standard.set(
-                ["version": manifest.version, "build": manifest.build, "display": manifest.displayVersion],
+                ["version": manifest.version, "build": manifest.build, "display": manifest.displayVersion, "notes": manifest.notes ?? ""],
                 forKey: UpdateConfig.Key.pendingToast
             )
             await cleanup(work: workFolder, staging: stagingFolder)
@@ -542,6 +570,29 @@ final class UpdateManager {
         UIApplication.shared.open(url, options: [:]) { [weak self] success in
             if !success { self?.log.warn("LiveContainer didn't open (is it installed?)") }
         }
+    }
+}
+
+/// The release notes of the running build, kept in UserDefaults so Settings can show them later.
+struct RunningNotes: Codable, Equatable {
+    let version: String
+    let build: Int
+    let display: String
+    let notes: String
+
+    var hasNotes: Bool { !ReleaseNotes(markdown: notes).isEmpty }
+
+    /// Only returns notes that belong to the running build.
+    static func load() -> RunningNotes? {
+        guard let data = UserDefaults.standard.data(forKey: UpdateConfig.Key.runningNotes),
+              let notes = try? JSONDecoder().decode(RunningNotes.self, from: data),
+              notes.version == LocalVersion.version, notes.build == LocalVersion.buildNumber else { return nil }
+        return notes
+    }
+
+    func save() {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        UserDefaults.standard.set(data, forKey: UpdateConfig.Key.runningNotes)
     }
 }
 

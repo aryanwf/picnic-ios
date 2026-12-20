@@ -81,9 +81,10 @@ struct UpdateBanner: View {
     }
 }
 
-/// "Updated to X" capsule shown once after an update.
+/// "Updated to X" capsule shown once after an update. With notes, tapping it opens "What's new".
 struct UpdateToast: View {
     let message: String
+    var hasNotes = false
     var onTap: () -> Void = {}
 
     var body: some View {
@@ -93,6 +94,14 @@ struct UpdateToast: View {
             Text(message)
                 .font(PicnicFont.subheadline)
                 .foregroundStyle(PicnicColor.textPrimary)
+            if hasNotes {
+                Text("What's new")
+                    .font(PicnicFont.ui(15, weight: .semibold, relativeTo: .subheadline))
+                    .foregroundStyle(PicnicColor.lime)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(PicnicColor.lime)
+            }
         }
         .padding(.vertical, 10)
         .padding(.horizontal, Spacing.md)
@@ -113,7 +122,7 @@ struct UpdateOverlay: View {
 
         VStack(spacing: Spacing.xs) {
             if let message = updater.toastMessage {
-                UpdateToast(message: message) { updater.dismissToast() }
+                UpdateToast(message: message, hasNotes: updater.runningNotes?.hasNotes == true) { updater.toastTapped() }
                     .picnicTransition(.move(edge: .top).combined(with: .opacity))
             }
             if updater.shouldShowBanner, let manifest = updater.manifest {
@@ -132,6 +141,15 @@ struct UpdateOverlay: View {
         .picnicAnimation(Motion.card, value: updater.toastMessage)
         .sheet(isPresented: $updater.isSheetPresented, onDismiss: { updater.sheetDidDismiss() }) {
             UpdateSheet()
+        }
+        .background {
+            Color.clear
+                .sheet(isPresented: $updater.isWhatsNewPresented) {
+                    WhatsNewSheet(
+                        title: "Picnic \(updater.runningNotes?.display ?? LocalVersion.display)",
+                        markdown: updater.runningNotes?.notes
+                    )
+                }
         }
         .task {
             await updater.onLaunch()

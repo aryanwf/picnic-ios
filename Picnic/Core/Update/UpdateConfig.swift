@@ -60,5 +60,6 @@ enum UpdateConfig {
         static let dismissedBanner = "update.dismissedBanner"
         static let pendingToast = "update.pendingToast"
         static let cachedManifest = "update.cachedManifest"
+        static let runningNotes = "update.runningNotes"
     }
 }
