@@ -1,21 +1,19 @@
 import SwiftUI
 
 /// What the garden shows, derived from progress (spec N9).
-/// More sorted photos give a lusher meadow, finished months plant flowers, freed gigabytes grow trees,
-/// the streak lights lanterns and achievements bring fireflies.
+/// More sorted photos give a lusher meadow, finished months plant flowers, freed gigabytes grow trees
+/// and achievements bring fireflies.
 struct GardenState: Equatable {
     /// 0...1, how green and dense the meadow is.
     var lushness: Double = 0
     var flowers: Int = 0
     var trees: Int = 0
-    var lanterns: Int = 0
     var fireflies: Int = 0
 
-    init(lushness: Double = 0, flowers: Int = 0, trees: Int = 0, lanterns: Int = 0, fireflies: Int = 0) {
+    init(lushness: Double = 0, flowers: Int = 0, trees: Int = 0, fireflies: Int = 0) {
         self.lushness = lushness
         self.flowers = flowers
         self.trees = trees
-        self.lanterns = lanterns
         self.fireflies = fireflies
     }
 
@@ -25,7 +23,6 @@ struct GardenState: Equatable {
         flowers = min(64, stats.fullySortedMonths * 3 + stats.sortedCount / 40)
         let gigabytes = Double(stats.bytesFreed) / 1_000_000_000
         trees = min(7, Int(gigabytes.rounded(.down)) + (stats.bytesFreed > 100_000_000 ? 1 : 0))
-        lanterns = min(10, stats.currentStreak)
         fireflies = min(12, stats.unlockedAchievements * 2)
     }
 
@@ -60,7 +57,7 @@ struct GardenScene: View {
         }
         .onAppear { appearedAt = Date() }
         .accessibilityElement()
-        .accessibilityLabel("Garden of Memories. \(state.flowers) flowers, \(state.trees) trees, \(state.lanterns) lanterns lit.")
+        .accessibilityLabel("Garden of Memories. \(state.flowers) flowers, \(state.trees) trees, \(state.fireflies) fireflies.")
     }
 }
 
@@ -87,7 +84,6 @@ struct GardenPainter {
         drawMoon(in: &context, w: w, h: h)
         drawHills(in: &context, w: w, h: h)
         drawTrees(in: &context, w: w, h: h)
-        drawLanterns(in: &context, w: w, h: h)
         drawGround(in: &context, w: w, h: h)
         drawBlanket(in: &context, w: w, h: h)
         drawGrass(in: &context, w: w, h: h)
@@ -201,37 +197,6 @@ struct GardenPainter {
                 context.fill(Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
                              with: .color(shade.opacity(0.92)))
             }
-        }
-    }
-
-    private func drawLanterns(in context: inout GraphicsContext, w: CGFloat, h: CGFloat) {
-        guard state.lanterns > 0 else { return }
-        let start = CGPoint(x: w * 0.06, y: h * 0.3)
-        let end = CGPoint(x: w * 0.94, y: h * 0.27)
-        let control = CGPoint(x: w * 0.5, y: h * 0.42)
-        var string = Path()
-        string.move(to: start)
-        string.addQuadCurve(to: end, control: control)
-        context.stroke(string, with: .color(Color.white.opacity(0.25)), lineWidth: 1)
-
-        let count = state.lanterns
-        for i in 0..<count {
-            let t = (Double(i) + 1) / (Double(count) + 1)
-            let point = quadPoint(start, control, end, t: t)
-            let lit = max(0, min(1, growth * 2 - t))
-            let flicker = 0.85 + 0.15 * sin(time * 3.1 + Double(i) * 2.2)
-            let r: CGFloat = max(5, w * 0.018)
-            let center = CGPoint(x: point.x + sway(Double(i) * 0.7, amount: 1.2), y: point.y + r * 1.4)
-            context.fill(Path(ellipseIn: CGRect(x: center.x - r * 4, y: center.y - r * 4, width: r * 8, height: r * 8)),
-                         with: .radialGradient(Gradient(colors: [PicnicColor.limeRaw.opacity(0.45 * lit * flicker), .clear]),
-                                               center: center, startRadius: 0, endRadius: r * 4))
-            var cord = Path()
-            cord.move(to: point)
-            cord.addLine(to: CGPoint(x: center.x, y: center.y - r))
-            context.stroke(cord, with: .color(Color.white.opacity(0.3)), lineWidth: 0.8)
-            let body = Path(roundedRect: CGRect(x: center.x - r * 0.75, y: center.y - r, width: r * 1.5, height: r * 2),
-                            cornerRadius: r * 0.6)
-            context.fill(body, with: .color(i % 2 == 0 ? PicnicColor.limeRaw.opacity(0.4 + 0.6 * lit) : PicnicColor.orchid.opacity(0.4 + 0.6 * lit)))
         }
     }
 
@@ -359,15 +324,6 @@ struct GardenPainter {
     }
 
     // MARK: Geometry helpers
-
-    private func quadPoint(_ p0: CGPoint, _ p1: CGPoint, _ p2: CGPoint, t: Double) -> CGPoint {
-        let s = CGFloat(t)
-        let u = 1 - s
-        return CGPoint(
-            x: u * u * p0.x + 2 * u * s * p1.x + s * s * p2.x,
-            y: u * u * p0.y + 2 * u * s * p1.y + s * s * p2.y
-        )
-    }
 
     private func interpolate(_ a: CGPoint, _ b: CGPoint, _ t: CGFloat) -> CGPoint {
         CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)

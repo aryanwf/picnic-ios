@@ -5,7 +5,7 @@ import SwiftUI
 /// A badge the user can earn (spec N9). Progress is stored in the `Achievement` model under `key`.
 struct AchievementDefinition: Identifiable, Hashable {
     enum Metric: Hashable {
-        case sorted, screenshotsArchived, gigabytesFreed, streak, yearsTouched, fullMonths, baskets, favorites, sessions
+        case sorted, screenshotsArchived, gigabytesFreed, yearsTouched, fullMonths, baskets, favorites, sessions
     }
 
     let key: String
@@ -23,7 +23,6 @@ struct AchievementDefinition: Identifiable, Hashable {
         case .sorted: return Double(stats.sortedCount)
         case .screenshotsArchived: return Double(stats.screenshotsArchived)
         case .gigabytesFreed: return Double(stats.bytesFreed) / 1_000_000_000
-        case .streak: return Double(max(stats.currentStreak, stats.longestStreak))
         case .yearsTouched: return Double(stats.yearsTouched)
         case .fullMonths: return Double(stats.fullySortedMonths)
         case .baskets: return Double(stats.completedBaskets)
@@ -49,9 +48,6 @@ enum AchievementCatalog {
         AchievementDefinition(key: "screenshot_slayer", title: "Screenshot Slayer", detail: "Archive 50 screenshots.", systemImage: "camera.viewfinder", metric: .screenshotsArchived, target: 50, tint: PicnicColor.archive),
         AchievementDefinition(key: "gigabyte_gardener", title: "Gigabyte Gardener", detail: "Free up 1 GB.", systemImage: "leaf", metric: .gigabytesFreed, target: 1, tint: PicnicColor.keep),
         AchievementDefinition(key: "ten_gb_club", title: "10 GB Club", detail: "Free up 10 GB.", systemImage: "externaldrive.badge.checkmark", metric: .gigabytesFreed, target: 10, tint: PicnicColor.keep),
-        AchievementDefinition(key: "warm_basket", title: "Warm Basket", detail: "Sort 3 days in a row.", systemImage: "flame", metric: .streak, target: 3),
-        AchievementDefinition(key: "week_of_picnics", title: "Week of Picnics", detail: "Sort 7 days in a row.", systemImage: "flame.fill", metric: .streak, target: 7, tint: PicnicColor.orchid),
-        AchievementDefinition(key: "monthly_ritual", title: "Monthly Ritual", detail: "Sort 30 days in a row.", systemImage: "calendar", metric: .streak, target: 30, tint: PicnicColor.pink),
         AchievementDefinition(key: "month_master", title: "Month Master", detail: "Sort every photo in a month.", systemImage: "checkmark.seal", metric: .fullMonths, target: 1),
         AchievementDefinition(key: "season_sweeper", title: "Season Sweeper", detail: "Finish 12 months.", systemImage: "sun.and.horizon", metric: .fullMonths, target: 12, tint: PicnicColor.lavender),
         AchievementDefinition(key: "decade_diver", title: "Decade Diver", detail: "Sort photos from 10 different years.", systemImage: "hourglass", metric: .yearsTouched, target: 10, tint: PicnicColor.lavender),
@@ -61,6 +57,12 @@ enum AchievementCatalog {
 
     static func definition(for key: String) -> AchievementDefinition? {
         all.first { $0.key == key }
+    }
+
+    /// Unlocked achievements that are still in the catalog (records of retired badges don't count).
+    static func unlockedCount(in achievements: [Achievement]) -> Int {
+        let keys = Set(all.map(\.key))
+        return achievements.filter { $0.unlockedAt != nil && keys.contains($0.key) }.count
     }
 }
 
@@ -77,6 +79,13 @@ enum AchievementEngine {
 
         var unlocked: [AchievementDefinition] = []
         var changed = false
+        // Retired badges (the old streak ones) are removed from the store.
+        let catalogKeys = Set(AchievementCatalog.all.map(\.key))
+        for (key, record) in byKey where !catalogKeys.contains(key) {
+            context.delete(record)
+            byKey[key] = nil
+            changed = true
+        }
         for definition in AchievementCatalog.all {
             let progress = definition.progress(in: stats)
             let record: Achievement
