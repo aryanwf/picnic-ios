@@ -334,6 +334,11 @@ private struct ArchiveTile: View {
     let isSelected: Bool
     let isSelecting: Bool
 
+    @AppStorage(AppSettings.Key.showFileSizes) private var showFileSizes = true
+
+    private var isVideo: Bool { record.mediaType == PHAssetMediaType.video.rawValue }
+    private var showsSize: Bool { showFileSizes && record.byteSize > 0 }
+
     var body: some View {
         Color.clear
             .aspectRatio(1, contentMode: .fit)
@@ -360,20 +365,23 @@ private struct ArchiveTile: View {
                 }
             }
             .overlay(alignment: .bottomLeading) {
-                HStack(spacing: 3) {
-                    if record.mediaType == PHAssetMediaType.video.rawValue {
-                        Image(systemName: "play.fill")
+                if isVideo || showsSize {
+                    HStack(spacing: 3) {
+                        if isVideo {
+                            Image(systemName: "play.fill")
+                        }
+                        if showsSize {
+                            Text(ByteFormatter.string(record.byteSize))
+                                .monospacedDigit()
+                        }
                     }
-                    if record.byteSize > 0 {
-                        Text(ByteFormatter.string(record.byteSize))
-                    }
+                    .font(PicnicFont.ui(10, weight: .semibold, relativeTo: .caption2))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.black.opacity(0.45)))
+                    .padding(5)
                 }
-                .font(PicnicFont.ui(10, weight: .semibold, relativeTo: .caption2))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color.black.opacity(0.45)))
-                .padding(5)
             }
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)

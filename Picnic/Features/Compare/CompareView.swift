@@ -21,6 +21,7 @@ struct CompareView: View {
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(AppSettings.Key.showFileSizes) private var showFileSizes = true
 
     @State private var keepers: Set<String> = []
     @State private var page = 0
@@ -186,6 +187,10 @@ struct CompareView: View {
                     .padding(8)
             }
         }
+        .overlay(alignment: .bottomLeading) {
+            AssetSizeCaption(assetID: id)
+                .padding(3)
+        }
         .overlay(alignment: .bottomTrailing) {
             Image(systemName: isKeeper ? "checkmark.circle.fill" : "xmark.circle.fill")
                 .font(.system(size: 26, weight: .semibold))
@@ -341,6 +346,9 @@ struct CompareView: View {
             parts.append(date.formatted(date: .abbreviated, time: .shortened))
         }
         parts.append("\(asset.pixelWidth) by \(asset.pixelHeight)")
+        if showFileSizes, let size = AssetSizeProvider.shared.size(for: id) {
+            parts.append(size.spokenText)
+        }
         if id == bestAssetID {
             parts.append("Suggested best shot")
         }

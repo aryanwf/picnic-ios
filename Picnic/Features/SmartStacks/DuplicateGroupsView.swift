@@ -109,7 +109,12 @@ private struct DuplicateGroupRow: View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             HStack(spacing: Spacing.xs) {
                 ForEach(visible, id: \.self) { id in
-                    SmartThumbnail(assetID: id, cornerRadius: Radius.sm, side: 120)
+                    SmartThumbnail(
+                        assetID: id,
+                        cornerRadius: Radius.sm,
+                        side: 120,
+                        showsSize: !(id == visible.last && group.assetIDs.count > visible.count)
+                    )
                         .aspectRatio(3 / 4, contentMode: .fit)
                         .overlay(alignment: .topLeading) {
                             if id == group.bestID {

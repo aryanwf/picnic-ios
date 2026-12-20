@@ -8,6 +8,8 @@ struct SmartThumbnail: View {
     var cornerRadius: CGFloat = Radius.sm
     /// Point size hint for the request (the view itself fills its frame).
     var side: CGFloat = 160
+    /// Adds a small size caption in the bottom-leading corner.
+    var showsSize: Bool = false
 
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.displayScale) private var displayScale
@@ -26,6 +28,11 @@ struct SmartThumbnail: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(alignment: .bottomLeading) {
+                if showsSize {
+                    AssetSizeCaption(assetID: assetID)
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .task(id: assetID) {
                 let pixels = side * displayScale
@@ -33,6 +40,56 @@ struct SmartThumbnail: View {
                 withPicnicAnimation(Motion.smooth) { image = loaded }
             }
             .accessibilityHidden(true)
+    }
+}
+
+/// A tiny size caption for thumbnails ("4.2 MB"), read from `AssetSizeProvider` and requested on appear.
+/// It stays invisible until the size is known, and when Show file sizes is off.
+struct AssetSizeCaption: View {
+    enum Style {
+        /// A dark capsule to overlay on an image.
+        case badge
+        /// Plain secondary text, for under a thumbnail.
+        case plain
+    }
+
+    let assetID: String
+    var style: Style = .badge
+
+    @AppStorage(AppSettings.Key.showFileSizes) private var showFileSizes = true
+
+    var body: some View {
+        let bytes = AssetSizeProvider.shared.size(for: assetID)?.bytes ?? 0
+        label(bytes > 0 ? ByteFormatter.string(bytes) : "— MB")
+            .opacity(showFileSizes && bytes > 0 ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .task(id: showFileSizes ? assetID : "") {
+                guard showFileSizes else { return }
+                AssetSizeProvider.shared.prefetch(ids: [assetID])
+            }
+    }
+
+    @ViewBuilder
+    private func label(_ text: String) -> some View {
+        switch style {
+        case .badge:
+            Text(text)
+                .font(PicnicFont.ui(10, weight: .semibold, relativeTo: .caption2))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Color.black.opacity(0.45)))
+                .padding(5)
+        case .plain:
+            Text(text)
+                .font(PicnicFont.ui(10, weight: .medium, relativeTo: .caption2))
+                .monospacedDigit()
+                .foregroundStyle(PicnicColor.textTertiary)
+                .lineLimit(1)
+        }
     }
 }
 
