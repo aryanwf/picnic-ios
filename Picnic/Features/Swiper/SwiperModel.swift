@@ -111,6 +111,14 @@ final class SwiperModel {
         return Array(assets[index..<min(index + Self.visibleCount, assets.count)])
     }
 
+    /// The cards after the current one, up to `prefetchCount` (for video prefetching).
+    var upcomingAssets: [PHAsset] {
+        let lower = index + 1
+        let upper = min(index + Self.prefetchCount, assets.count)
+        guard lower < upper else { return [] }
+        return Array(assets[lower..<upper])
+    }
+
     var total: Int { assets.count }
     var sortedCount: Int { keptCount + archivedCount + laterCount }
     var favoritedCount: Int { sessionFavorites.count }

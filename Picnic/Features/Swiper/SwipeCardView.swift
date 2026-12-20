@@ -13,6 +13,9 @@ struct SwipeCardView: View {
     /// Distance at which a swipe commits.
     var threshold: CGFloat = 110
     var showsStamps: Bool = false
+    /// Set only on the top card when videos autoplay.
+    var autoplay: VideoAutoplayController? = nil
+    var reduceMotion: Bool = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -29,6 +32,10 @@ struct SwipeCardView: View {
                 } else {
                     ProgressView()
                         .tint(PicnicColor.textSecondary)
+                }
+
+                if let autoplay, asset.isVideo {
+                    inlineVideo(autoplay, size: proxy.size)
                 }
 
                 scrim
@@ -59,6 +66,20 @@ struct SwipeCardView: View {
     }
 
     // MARK: Pieces
+
+    /// The looping video, kept invisible over the poster until its first frame is ready.
+    private func inlineVideo(_ autoplay: VideoAutoplayController, size: CGSize) -> some View {
+        let id = asset.localIdentifier
+        let isShowing = autoplay.isShowingVideo(for: id)
+        return InlineVideoLayer(player: autoplay.player(for: id)) { ready in
+            autoplay.setReadyForDisplay(ready, for: id)
+        }
+        .frame(width: size.width, height: size.height)
+        .opacity(isShowing ? 1 : 0)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isShowing)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
 
     private var scrim: some View {
         LinearGradient(

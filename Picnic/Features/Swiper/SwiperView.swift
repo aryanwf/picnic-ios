@@ -6,6 +6,7 @@ import SwiftUI
 ///
 /// Gestures: right = keep, left = archive, up = maybe later, double-tap = favorite, tap = full screen,
 /// long-press = sort into album. The dock mirrors them, plus multi-level undo and info.
+/// A video on the top card plays inline (see `VideoAutoplayController`).
 struct SwiperView: View {
     let deck: DeckSource
 
@@ -14,9 +15,11 @@ struct SwiperView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppSettings.Key.gentleMode) private var gentleMode = false
 
     @State private var model: SwiperModel
+    @State private var autoplay = VideoAutoplayController()
     @State private var dragOffset: CGSize = .zero
     @State private var cardOpacity: Double = 1
     @State private var armedAction: SwipeAction?
@@ -62,7 +65,9 @@ struct SwiperView: View {
         .animation(Motion.resolve(Motion.smooth, reduceMotion: reduceMotion), value: summary)
         .task {
             model.mutedTint = gentleMode
+            autoplay.configure(manager: photos.imageManager)
             await model.load(photos: photos, context: modelContext)
+            syncAutoplay()
         }
         .onChange(of: model.isFinished) { _, finished in
             if finished && summary == nil {
@@ -70,12 +75,43 @@ struct SwiperView: View {
                 summary = model.finishSession(deckFinished: true)
             }
         }
+        .onChange(of: model.current?.localIdentifier) { _, _ in
+            syncAutoplay()
+        }
+        .onChange(of: summary != nil) { _, hasSummary in
+            if hasSummary { autoplay.release() }
+        }
+        .onChange(of: zoomItem?.id) { _, id in
+            if id == nil {
+                autoplay.resume(.fullScreen)
+            } else {
+                autoplay.suspend(.fullScreen)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                autoplay.resume(.background)
+            } else {
+                autoplay.suspend(.background)
+            }
+        }
+        .onAppear {
+            autoplay.resume(.hidden)
+            syncAutoplay()
+        }
         .onDisappear {
             model.stopCaching()
+            autoplay.suspend(.hidden)
+            autoplay.release()
         }
         .fullScreenCover(item: $zoomItem) { item in
-            PhotoZoomView(asset: item.asset)
-                .environment(photos)
+            let assetID = item.id
+            PhotoZoomView(
+                asset: item.asset,
+                startTime: autoplay.currentTime(for: assetID),
+                onClose: { time in autoplay.continueFrom(time, for: assetID) }
+            )
+            .environment(photos)
         }
         .sheet(item: $albumItem) { item in
             AlbumPickerSheet(assetID: item.id) { title in
@@ -220,7 +256,9 @@ struct SwiperView: View {
             isFavorite: model.isFavorite(asset),
             dragOffset: isTop ? dragOffset : .zero,
             threshold: threshold,
-            showsStamps: isTop
+            showsStamps: isTop,
+            autoplay: isTop ? autoplay : nil,
+            reduceMotion: reduceMotion
         )
         .frame(width: size.width, height: size.height)
 
@@ -484,6 +522,12 @@ struct SwiperView: View {
                 withPicnicAnimation(Motion.smooth) { toast = nil }
             }
         }
+    }
+
+    /// Points the inline player at the current top card.
+    private func syncAutoplay() {
+        guard summary == nil, !model.isLoading else { return }
+        autoplay.update(current: model.current, upcoming: model.upcomingAssets)
     }
 
     private func updateCardSize(_ size: CGSize) {
