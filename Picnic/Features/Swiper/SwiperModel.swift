@@ -276,23 +276,12 @@ final class SwiperModel {
         session.bytesMarked = bytesMarked
     }
 
-    /// Ends the session (once), bumps the streak if anything was sorted, and returns the summary.
+    /// Ends the session (once), saves it and returns the summary.
     func finishSession(deckFinished: Bool) -> SessionSummaryStats {
         if let finishedStats { return finishedStats }
-        var streak = 0
-        var bumped = false
-        if let context {
+        if context != nil {
             syncSession()
             session?.endedAt = Date()
-            // The streak is derived from saved decisions and sessions, so persist them first.
-            save()
-            if sortedCount > 0 {
-                let result = SessionStreak.bump(in: context)
-                streak = result.count
-                bumped = result.bumped
-            } else {
-                streak = SessionStreak.current(in: context)
-            }
             save()
         }
         let stats = SessionSummaryStats(
@@ -302,8 +291,6 @@ final class SwiperModel {
             later: laterCount,
             favorited: favoritedCount,
             bytesMarked: bytesMarked,
-            streak: streak,
-            streakBumped: bumped,
             deckFinished: deckFinished
         )
         finishedStats = stats
