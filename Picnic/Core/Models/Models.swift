@@ -264,6 +264,8 @@ final class UserPrefs {
     /// Inferred home location (trip detection).
     var homeLatitude: Double?
     var homeLongitude: Double?
+    // deprecated: streaks removed. Unused, but kept as stored attributes so existing stores open
+    // with the same schema and need no migration. Don't read or write them.
     var streakCount: Int
     var longestStreak: Int
     var lastActiveDay: Date?
