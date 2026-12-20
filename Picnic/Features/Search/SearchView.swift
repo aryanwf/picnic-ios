@@ -164,6 +164,7 @@ struct SearchView: View {
                         Label("Sort these", systemImage: "rectangle.stack")
                     }
                     .buttonStyle(.picnicPrimary(fullWidth: false))
+                    .layoutPriority(1)
                 }
             }
             .padding(.horizontal, Spacing.screen)

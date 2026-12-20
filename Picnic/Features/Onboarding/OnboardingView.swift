@@ -242,7 +242,7 @@ struct OnboardingView: View {
             VStack(spacing: Spacing.sm) {
                 Button("Continue with my selection") { advance(to: .years) }
                     .buttonStyle(.picnicPrimary)
-                HStack(spacing: Spacing.sm) {
+                AdaptiveButtonRow(alignment: .center) {
                     Button("Pick more") { photos.presentLimitedLibraryPicker() }
                         .buttonStyle(.picnicSecondary)
                     Button("Full access") { openSettings() }

@@ -144,10 +144,13 @@ struct QuickDeckTile: View {
                 Text(title)
                     .font(PicnicFont.display(26))
                     .foregroundStyle(PicnicColor.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                 Text(subtitle)
                     .font(PicnicFont.footnote)
                     .foregroundStyle(PicnicColor.textSecondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, minHeight: 140, alignment: .leading)
             .glassCard()
@@ -180,9 +183,12 @@ struct ContinueCard: View {
                         .font(PicnicFont.display(26))
                         .foregroundStyle(PicnicColor.textPrimary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     Text(detail)
                         .font(PicnicFont.footnote)
                         .foregroundStyle(PicnicColor.textSecondary)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
@@ -247,6 +253,9 @@ struct LimitedAccessBanner: View {
             }
             .font(PicnicFont.footnote.weight(.semibold))
             .foregroundStyle(PicnicColor.lime)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(1)
         }
         .padding(.horizontal, Spacing.md)
         .padding(.vertical, Spacing.sm)

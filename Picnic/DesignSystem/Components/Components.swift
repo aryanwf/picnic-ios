@@ -30,8 +30,11 @@ struct BigNumberHeader: View {
                 .foregroundStyle(accent)
                 .contentTransition(.numericText())
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             Text(label)
                 .picnicLabel()
+                .lineLimit(1)
         }
         .accessibilityElement(children: .combine)
     }
@@ -55,6 +58,21 @@ struct ProgressRing: View {
         }
         .picnicAnimation(Motion.smooth, value: progress)
         .accessibilityLabel("\(Int((progress * 100).rounded())) percent")
+    }
+}
+
+/// A row of buttons side by side, or stacked when their labels don't fit on one line (narrow screens,
+/// large Dynamic Type), so a label is never squeezed into breaking mid-word.
+struct AdaptiveButtonRow<Content: View>: View {
+    var spacing: CGFloat = Spacing.sm
+    var alignment: HorizontalAlignment = .leading
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: spacing) { content }
+            VStack(alignment: alignment, spacing: spacing) { content }
+        }
     }
 }
 

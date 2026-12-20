@@ -45,7 +45,7 @@ struct BasketView: View {
                     let progress = BasketProgress(basket: basket, available: available, records: decidedRecords)
                     HStack {
                         BigNumberHeader(value: "\(progress.done)/\(progress.total)", label: "Sorted", size: 40)
-                        Spacer()
+                        Spacer(minLength: Spacing.sm)
                         if !progress.isFinished {
                             Button {
                                 appState.openDeck(BasketService.deck(for: basket, progress: progress))
@@ -53,6 +53,7 @@ struct BasketView: View {
                                 Label(progress.done == 0 ? "Start" : "Continue", systemImage: "play.fill")
                             }
                             .buttonStyle(.picnicPrimary(fullWidth: false))
+                            .layoutPriority(1)
                         }
                     }
 

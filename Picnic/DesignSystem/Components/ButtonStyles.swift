@@ -7,6 +7,7 @@ struct PicnicPrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .compactLabel(!fullWidth)
             .font(PicnicFont.button)
             .foregroundStyle(PicnicColor.onLime)
             .padding(.vertical, 16)
@@ -26,6 +27,7 @@ struct PicnicSecondaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .compactLabel(!fullWidth)
             .font(PicnicFont.button)
             .foregroundStyle(PicnicColor.textPrimary)
             .padding(.vertical, 16)
@@ -35,6 +37,23 @@ struct PicnicSecondaryButtonStyle: ButtonStyle {
             .opacity(isEnabled ? 1 : 0.4)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(Motion.resolve(Motion.snappy), value: configuration.isPressed)
+    }
+}
+
+private extension View {
+    /// Compact (hugging) buttons keep their label on one line at its full width, so a squeezed row never
+    /// breaks a word ("Continu" / "e"). Rows that may run out of room use `AdaptiveButtonRow`. Only when one
+    /// line can't fit the screen at all (huge Dynamic Type) does the label wrap, between words.
+    @ViewBuilder
+    func compactLabel(_ enabled: Bool) -> some View {
+        if enabled {
+            ViewThatFits(in: .horizontal) {
+                lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                lineLimit(3).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+            }
+        } else {
+            self
+        }
     }
 }
 

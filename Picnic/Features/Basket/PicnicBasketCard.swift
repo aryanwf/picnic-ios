@@ -27,14 +27,20 @@ struct PicnicBasketCard: View {
                     Text(isComplete ? "Basket finished \u{1F389}" : "Picnic Basket")
                         .font(PicnicFont.display(38, italic: isComplete))
                         .foregroundStyle(PicnicColor.textPrimary)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
                     if isComplete, let basketProgress {
                         Text(Self.statsLine(basketProgress))
                             .font(PicnicFont.subheadline.weight(.semibold))
                             .foregroundStyle(PicnicColor.textPrimary)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
                     }
                     Text(subtitle)
                         .font(PicnicFont.subheadline)
                         .foregroundStyle(PicnicColor.textSecondary)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: Spacing.sm)
                 TabPolaroidStack(assetIDs: Array((basket?.assetIDs ?? []).prefix(3)), size: 58)
@@ -46,17 +52,19 @@ struct PicnicBasketCard: View {
                     .accessibilityLabel("\(done) of \(total) sorted")
             }
 
-            HStack(spacing: Spacing.sm) {
+            AdaptiveButtonRow {
                 if isComplete {
                     Button(action: onBonusShuffle) {
                         Label("Bonus shuffle", systemImage: "shuffle")
                     }
                     .buttonStyle(.picnicPrimary(fullWidth: false))
+                    .layoutPriority(1)
                 } else {
                     Button(action: onStart) {
                         Label(buttonTitle, systemImage: "play.fill")
                     }
                     .buttonStyle(.picnicPrimary(fullWidth: false))
+                    .layoutPriority(1)
                     .disabled(basket == nil || basketProgress == nil)
                 }
 
