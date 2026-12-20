@@ -2,7 +2,7 @@ import Charts
 import SwiftData
 import SwiftUI
 
-/// Stats: photos sorted, bytes freed, keep/archive ratio, daily sorting chart and streak heatmap.
+/// Stats: photos sorted, bytes freed, keep/archive ratio, and the daily sorting chart.
 struct StatsView: View {
     @Query(filter: #Predicate<AssetRecord> { $0.decisionRaw != "undecided" || $0.isFavorite }) private var records: [AssetRecord]
     @Query private var sessions: [SortSession]
@@ -38,7 +38,6 @@ struct StatsView: View {
                 StatsSummaryGrid(stats: stats)
                 sortingChart(stats)
                 ratioCard(stats)
-                streakCard(stats)
             }
             .padding(.horizontal, Spacing.screen)
             .padding(.vertical, Spacing.md)
@@ -167,20 +166,6 @@ struct StatsView: View {
                     }
                 }
             }
-        }
-        .glassCard()
-    }
-
-    // MARK: Streak
-
-    private func streakCard(_ stats: PicnicStats) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            HStack(alignment: .firstTextBaseline) {
-                BigNumberHeader(value: "\(stats.currentStreak)", label: "Day streak", size: 36)
-                Spacer()
-                BigNumberHeader(value: "\(stats.longestStreak)", label: "Longest", size: 36, alignment: .trailing)
-            }
-            StreakHeatmap(sortedPerDay: stats.sortedPerDay, fullAt: max(1, dailyGoal))
         }
         .glassCard()
     }

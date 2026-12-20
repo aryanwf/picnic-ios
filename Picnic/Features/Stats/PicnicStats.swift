@@ -24,8 +24,6 @@ struct PicnicStats: Equatable {
     var sessionCount = 0
     var completedBaskets = 0
     var todaySorted = 0
-    var currentStreak = 0
-    var longestStreak = 0
     /// Distinct capture years among sorted photos ("Decade Diver").
     var yearsTouched = 0
     var fullySortedMonths = 0
@@ -45,9 +43,6 @@ struct PicnicStats: Equatable {
 
     /// Sorting sessions started today.
     var todaySessions = 0
-
-    /// Today counts toward the streak (something sorted, or a session with sorting).
-    var isActiveToday: Bool { todaySorted > 0 || todaySessions > 0 }
 
     /// Photos sorted in the last 7 days, today included.
     var sortedLastSevenDays: Int {
@@ -135,11 +130,6 @@ struct PicnicStats: Equatable {
         stats.yearsTouched = years.count
         stats.fullySortedMonths = fullySortedMonths
         stats.unlockedAchievements = unlockedAchievements
-
-        let activeDays = Set(stats.sortedPerDay.keys).union(stats.sessionsPerDay.keys)
-        let streakRuns = PicnicStats.streaks(activeDays: activeDays, today: today, calendar: calendar)
-        stats.currentStreak = streakRuns.current
-        stats.longestStreak = max(streakRuns.longest, streakRuns.current)
         return stats
     }
 
@@ -169,48 +159,5 @@ struct PicnicStats: Equatable {
             now: now,
             calendar: calendar
         )
-    }
-
-    /// Current streak (ending today, or yesterday if today has no activity yet) and the longest run.
-    static func streaks(activeDays: Set<Date>, today: Date, calendar: Calendar) -> (current: Int, longest: Int) {
-        var current = 0
-        var cursor = calendar.startOfDay(for: today)
-        if !activeDays.contains(cursor), let yesterday = calendar.date(byAdding: .day, value: -1, to: cursor) {
-            cursor = calendar.startOfDay(for: yesterday)
-        }
-        while activeDays.contains(cursor) {
-            current += 1
-            guard let previous = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
-            cursor = calendar.startOfDay(for: previous)
-        }
-
-        var longest = 0
-        var run = 0
-        var last: Date?
-        for day in activeDays.sorted() {
-            if let last, let next = calendar.date(byAdding: .day, value: 1, to: last),
-               calendar.isDate(next, inSameDayAs: day) {
-                run += 1
-            } else {
-                run = 1
-            }
-            longest = max(longest, run)
-            last = day
-        }
-        return (current, longest)
-    }
-}
-
-extension ModelContext {
-    /// Mirrors the streak derived by `PicnicStats` (the single source of truth) into `UserPrefs`,
-    /// so anything reading the cached values (intents, widgets) agrees with Today, Me and the summary.
-    func syncStreak(with stats: PicnicStats) {
-        let prefs = userPrefs()
-        if prefs.streakCount != stats.currentStreak {
-            prefs.streakCount = stats.currentStreak
-        }
-        if prefs.longestStreak != stats.longestStreak {
-            prefs.longestStreak = stats.longestStreak
-        }
     }
 }

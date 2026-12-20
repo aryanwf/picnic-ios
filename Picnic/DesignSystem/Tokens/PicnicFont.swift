@@ -71,7 +71,7 @@ enum PicnicFont {
     static var subheadline: Font { ui(15, relativeTo: .subheadline) }
     static var footnote: Font { ui(13, relativeTo: .footnote) }
     static var caption: Font { ui(12, weight: .medium, relativeTo: .caption) }
-    /// Small caps-style label under big numbers ("FREED", "DAY STREAK").
+    /// Small caps-style label under big numbers ("FREED", "THIS WEEK").
     static var label: Font { ui(12, weight: .semibold, relativeTo: .caption) }
     static var button: Font { ui(17, weight: .semibold, relativeTo: .headline) }
     static var wordmark: Font { ui(28, weight: .semibold, relativeTo: .title) }

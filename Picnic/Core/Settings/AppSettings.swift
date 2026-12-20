@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Lightweight device preferences stored in `UserDefaults`. Read them with `@AppStorage(AppSettings.Key.x)`.
 /// They live here, not in SwiftData, because non-view code (haptics, motion) reads them synchronously.
-/// Progress-type state (streaks, reminders, home location) lives in the `UserPrefs` SwiftData model.
+/// Progress-type state (reminders, home location) lives in the `UserPrefs` SwiftData model.
 enum AppSettings {
     enum Key {
         static let hasCompletedOnboarding = "onboarding.completed"
