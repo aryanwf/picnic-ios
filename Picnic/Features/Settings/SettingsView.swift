@@ -68,7 +68,7 @@ struct SettingsView: View {
             } header: {
                 Text("Feel")
             } footer: {
-                Text("Gentle Mode calms motion and colors, and adds a \"Maybe later\" swipe.")
+                Text("Gentle Mode calms motion and colors.")
             }
 
             Section {
