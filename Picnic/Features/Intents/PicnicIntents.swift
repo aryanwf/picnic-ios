@@ -52,9 +52,6 @@ struct SpaceFreedIntent: AppIntent {
             let items = stats.archivedCount == 1 ? "1 item" : "\(stats.archivedCount) items"
             parts.append("\(items) (\(waiting)) are waiting in the Archive.")
         }
-        if stats.streak > 1 {
-            parts.append("You're on a \(stats.streak)-day streak.")
-        }
         return parts.joined(separator: " ")
     }
 }

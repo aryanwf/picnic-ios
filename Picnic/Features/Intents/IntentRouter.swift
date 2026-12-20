@@ -73,20 +73,17 @@ final class IntentRouter {
         var cleanups: Int
         var archivedBytes: Int64
         var archivedCount: Int
-        var streak: Int
     }
 
     func stats() -> Stats {
         let context = (modelContainer ?? PicnicStore.shared).mainContext
         let events = (try? context.fetch(FetchDescriptor<CleanupEvent>())) ?? []
         let archived = context.assetRecords(withDecision: .archived)
-        let streak = PicnicStats.load(from: context).currentStreak
         return Stats(
             bytesFreed: events.reduce(Int64(0)) { $0 + $1.bytesFreed },
             cleanups: events.count,
             archivedBytes: archived.reduce(Int64(0)) { $0 + $1.byteSize },
-            archivedCount: archived.count,
-            streak: streak
+            archivedCount: archived.count
         )
     }
 }
