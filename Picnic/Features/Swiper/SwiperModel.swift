@@ -140,34 +140,12 @@ final class SwiperModel {
         isLoading = true
 
         let fetched = await photos.loadAssets(for: deck)
-        let skip = Self.skippedIDs(in: context)
-        assets = fetched.filter { !skip.contains($0.localIdentifier) }
+        // Kept and archived assets are skipped. "Later" assets come back on another day.
+        assets = DeckEligibility.eligible(fetched, handled: context.handledAssetIDs())
         favoriteIDs = Set(assets.filter { $0.isFavorite }.map { $0.localIdentifier })
         index = 0
         isLoading = false
         prefetch()
-    }
-
-    /// Kept and archived assets are skipped. "Later" assets come back on another day.
-    private static func skippedIDs(in context: ModelContext) -> Set<String> {
-        let undecided = Decision.undecided.rawValue
-        let descriptor = FetchDescriptor<AssetRecord>(predicate: #Predicate<AssetRecord> { $0.decisionRaw != undecided })
-        let records = (try? context.fetch(descriptor)) ?? []
-        let calendar = Calendar.current
-        var ids = Set<String>()
-        for record in records {
-            switch record.decision {
-            case .kept, .archived:
-                ids.insert(record.assetID)
-            case .later:
-                if let decidedAt = record.decidedAt, calendar.isDateInToday(decidedAt) {
-                    ids.insert(record.assetID)
-                }
-            case .undecided:
-                break
-            }
-        }
-        return ids
     }
 
     // MARK: Actions
