@@ -13,9 +13,11 @@ struct SwipeCardView: View {
     /// Distance at which a swipe commits.
     var threshold: CGFloat = 110
     var showsStamps: Bool = false
-    /// Set only on the top card when videos autoplay.
+    /// Set only on the top card when videos autoplay (Live Photos then play their motion once too).
     var autoplay: VideoAutoplayController? = nil
     var reduceMotion: Bool = false
+
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         GeometryReader { proxy in
@@ -40,6 +42,16 @@ struct SwipeCardView: View {
                        !autoplay.isShowingVideo(for: asset.localIdentifier) {
                         downloadRing(fraction)
                     }
+                } else if let autoplay, asset.isLivePhoto, image != nil, let manager = autoplay.manager {
+                    LivePhotoMotionView(
+                        asset: asset,
+                        manager: manager,
+                        targetSize: CGSize(width: proxy.size.width * displayScale, height: proxy.size.height * displayScale),
+                        allowsNetworkAccess: autoplay.allowsNetworkAccess
+                    )
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
 
                 scrim

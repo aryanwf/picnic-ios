@@ -35,7 +35,8 @@ final class VideoAutoplayController {
     /// The current video plus the next two are kept ready.
     static let cacheLimit = 3
 
-    @ObservationIgnored private var manager: PHImageManager?
+    /// The shared image manager (also used for Live Photo motion on the top card).
+    @ObservationIgnored private(set) var manager: PHImageManager?
     @ObservationIgnored private var items: [String: AVPlayerItem] = [:]
     @ObservationIgnored private var loads: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var suspensions: Set<Suspension> = []

@@ -81,7 +81,7 @@ struct SettingsView: View {
             } header: {
                 Text("Videos")
             } footer: {
-                Text("Videos play on their own when they reach the top of the deck, muted until you turn the sound on. \"On Wi-Fi only\" skips iCloud downloads on cellular and in Low Data Mode.")
+                Text("Videos play on their own when they reach the top of the deck, muted until you turn the sound on, and Live Photos play their motion once. \"On Wi-Fi only\" skips iCloud downloads on cellular and in Low Data Mode.")
             }
 
             Section {
