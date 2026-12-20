@@ -48,6 +48,15 @@ struct SwipeCardView: View {
                 badges
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 
+                if let autoplay, asset.isVideo {
+                    VideoPlaybackBar(controller: autoplay, assetID: asset.localIdentifier)
+                        .padding(.horizontal, Spacing.lg)
+                        .padding(.bottom, Spacing.sm)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    VideoCardControls(controller: autoplay)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+
                 if showsStamps {
                     stamps
                 }
@@ -221,5 +230,58 @@ struct SwipeCardView: View {
     static func durationString(_ duration: TimeInterval) -> String {
         let total = Int(duration.rounded())
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+/// Play/pause and mute buttons in the top-leading corner of a playing video card. Being real buttons,
+/// they win over the card's tap (full screen), double-tap, long-press and drag gestures.
+private struct VideoCardControls: View {
+    let controller: VideoAutoplayController
+    @AppStorage(AppSettings.Key.videoMuted) private var muted = true
+
+    var body: some View {
+        HStack(spacing: Spacing.xs) {
+            Button {
+                Haptics.selection()
+                controller.togglePause()
+            } label: {
+                Image(systemName: controller.isUserPaused ? "play.fill" : "pause.fill")
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .accessibilityLabel(controller.isUserPaused ? "Play" : "Pause")
+
+            Button {
+                Haptics.selection()
+                muted.toggle()
+            } label: {
+                Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .accessibilityLabel(muted ? "Unmute" : "Mute")
+        }
+        .buttonStyle(.picnicIcon(tint: .white, size: 36))
+        .environment(\.colorScheme, .dark)
+        .padding(Spacing.md)
+    }
+}
+
+/// Thin playback-position bar along the bottom of a playing video card.
+private struct VideoPlaybackBar: View {
+    let controller: VideoAutoplayController
+    let assetID: String
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.25))
+                Capsule()
+                    .fill(Color.white)
+                    .frame(width: proxy.size.width * controller.progress(for: assetID))
+            }
+        }
+        .frame(height: 3)
+        .opacity(controller.isShowingVideo(for: assetID) ? 1 : 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

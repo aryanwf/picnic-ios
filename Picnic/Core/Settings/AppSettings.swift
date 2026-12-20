@@ -10,6 +10,8 @@ enum AppSettings {
         static let hapticsEnabled = "settings.hapticsEnabled"
         static let gentleMode = "settings.gentleMode"
         static let smartAnalysisEnabled = "settings.smartAnalysisEnabled"
+        /// Inline swiper videos play without sound (default true), toggled from the card.
+        static let videoMuted = "settings.videoMuted"
     }
 }
 

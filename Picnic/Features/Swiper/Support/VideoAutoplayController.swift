@@ -16,7 +16,7 @@ final class VideoAutoplayController {
     }
 
     /// The shared player. Hand it out only through `player(for:)`.
-    @ObservationIgnored let player: AVPlayer
+    let player: AVPlayer
 
     /// The asset whose video is loaded in `player`.
     private(set) var activeID: String?
@@ -24,6 +24,11 @@ final class VideoAutoplayController {
     private(set) var readyID: String?
     /// iCloud download progress (0...1) by asset ID, only while a download runs.
     private(set) var downloadProgress: [String: Double] = [:]
+    /// The user paused the current video (reset for every new card).
+    private(set) var isUserPaused = false
+    private(set) var isMuted = true
+    /// Playback position of the active video, 0...1.
+    private(set) var playbackProgress: Double = 0
 
     /// The current video plus the next two are kept ready.
     static let cacheLimit = 3
@@ -35,6 +40,7 @@ final class VideoAutoplayController {
     @ObservationIgnored private var pendingStart: (id: String, time: CMTime)?
     @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
     @ObservationIgnored private var audioCategory: AVAudioSession.Category?
+    @ObservationIgnored private var timeObserver: Any?
 
     init() {
         let player = AVPlayer()
@@ -42,6 +48,13 @@ final class VideoAutoplayController {
         player.actionAtItemEnd = .none
         player.preventsDisplaySleepDuringVideoPlayback = false
         self.player = player
+
+        let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
+        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            MainActor.assumeIsolated {
+                self?.tick(time)
+            }
+        }
 
         NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)
             .receive(on: DispatchQueue.main)
@@ -68,6 +81,11 @@ final class VideoAutoplayController {
     /// True once the asset's video frames are showing (hide the poster).
     func isShowingVideo(for assetID: String) -> Bool {
         readyID == assetID && activeID == assetID
+    }
+
+    /// Playback position (0...1) of the asset's video, or 0 when it isn't the active one.
+    func progress(for assetID: String) -> Double {
+        activeID == assetID ? playbackProgress : 0
     }
 
     /// The active video's position, for continuing in the full-screen viewer.
@@ -128,6 +146,26 @@ final class VideoAutoplayController {
 
     // MARK: Playback control
 
+    /// Pauses or resumes the current video for the user.
+    func togglePause() {
+        guard activeID != nil else { return }
+        isUserPaused.toggle()
+        updatePlayback()
+    }
+
+    /// Mutes or unmutes playback and switches the audio session to match.
+    func setMuted(_ muted: Bool) {
+        guard muted != isMuted else { return }
+        isMuted = muted
+        player.isMuted = muted
+        if muted, audioCategory == .playback {
+            // Pause briefly so deactivating the session lets other apps' audio resume.
+            player.pause()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        updatePlayback()
+    }
+
     func suspend(_ reason: Suspension) {
         suspensions.insert(reason)
         updatePlayback()
@@ -148,6 +186,8 @@ final class VideoAutoplayController {
         downloadProgress.removeAll()
         activeID = nil
         readyID = nil
+        isUserPaused = false
+        playbackProgress = 0
         restoreAudioSession()
     }
 
@@ -163,6 +203,8 @@ final class VideoAutoplayController {
         player.replaceCurrentItem(with: nil)
         activeID = id
         readyID = nil
+        isUserPaused = false
+        playbackProgress = 0
         if let id, let item = items[id] {
             attach(item, id: id)
         }
@@ -182,7 +224,7 @@ final class VideoAutoplayController {
     }
 
     private func updatePlayback() {
-        let shouldPlay = activeID != nil && player.currentItem != nil && suspensions.isEmpty
+        let shouldPlay = activeID != nil && player.currentItem != nil && !isUserPaused && suspensions.isEmpty
         if shouldPlay {
             applyAudioSession()
             player.play()
@@ -218,6 +260,18 @@ final class VideoAutoplayController {
         }
     }
 
+    private func tick(_ time: CMTime) {
+        guard let item = player.currentItem else { return }
+        let duration = item.duration
+        guard duration.isValid, duration.isNumeric, time.isValid, time.isNumeric else { return }
+        let total = CMTimeGetSeconds(duration)
+        guard total > 0 else { return }
+        let value = max(0, min(1, CMTimeGetSeconds(time) / total))
+        if abs(value - playbackProgress) > 0.001 {
+            playbackProgress = value
+        }
+    }
+
     private func reportDownload(_ fraction: Double, for id: String) {
         // Late callbacks after the item arrived or the request was cancelled are ignored.
         guard loads[id] != nil else { return }
@@ -226,12 +280,16 @@ final class VideoAutoplayController {
 
     // MARK: Audio session
 
-    /// Muted playback uses `.ambient`, so the user's music keeps playing.
+    /// Muted playback uses `.ambient`, so the user's music keeps playing. With sound on it uses `.playback`.
     private func applyAudioSession() {
-        let category: AVAudioSession.Category = .ambient
+        let category: AVAudioSession.Category = isMuted ? .ambient : .playback
         guard audioCategory != category else { return }
+        let session = AVAudioSession.sharedInstance()
         do {
-            try AVAudioSession.sharedInstance().setCategory(category, mode: .default)
+            try session.setCategory(category, mode: isMuted ? .default : .moviePlayback)
+            if !isMuted {
+                try session.setActive(true)
+            }
             audioCategory = category
         } catch {
             print("VideoAutoplayController: audio session error: \(error)")
