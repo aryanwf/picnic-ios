@@ -10,7 +10,6 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Key.appearance) private var appearanceRaw = AppearanceMode.dark.rawValue
     @AppStorage(AppSettings.Key.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettings.Key.gentleMode) private var gentleMode = false
-    @AppStorage(AppSettings.Key.smartAnalysisEnabled) private var smartAnalysisEnabled = true
     @AppStorage(AppSettings.Key.dailyGoalCount) private var dailyGoal = DailyGoal.defaultValue
     @AppStorage(AppSettings.Key.dailyReminderOn) private var reminderOn = false
     @AppStorage(AppSettings.Key.dailyReminderHour) private var reminderHour = DailyReminder.defaultHour
@@ -100,13 +99,7 @@ struct SettingsView: View {
                 }
             }
 
-            Section {
-                Toggle("Smart analysis", isOn: $smartAnalysisEnabled)
-            } header: {
-                Text("Smart Stacks")
-            } footer: {
-                Text("Finds blurry shots, duplicates and documents on your iPhone while it charges. Nothing is uploaded.")
-            }
+            AnalysisSettingsSection()
 
             Section {
                 Button("Reset stats", role: .destructive) {
