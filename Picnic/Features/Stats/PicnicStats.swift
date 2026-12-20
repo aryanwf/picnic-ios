@@ -185,17 +185,12 @@ struct PicnicStats: Equatable {
 }
 
 extension ModelContext {
-    /// Mirrors the derived streak into the `UserPrefs` singleton (used by widgets and other features).
+    /// Raises `UserPrefs.longestStreak` to the derived longest run. The current streak itself is
+    /// bumped by the session summary (`SessionStreak`), so it is left alone here.
     func syncStreak(with stats: PicnicStats) {
         let prefs = userPrefs()
-        if prefs.streakCount != stats.currentStreak {
-            prefs.streakCount = stats.currentStreak
-        }
         if prefs.longestStreak < stats.longestStreak {
             prefs.longestStreak = stats.longestStreak
-        }
-        if let lastDay = stats.sortedPerDay.keys.max(), prefs.lastActiveDay != lastDay {
-            prefs.lastActiveDay = lastDay
         }
     }
 }
