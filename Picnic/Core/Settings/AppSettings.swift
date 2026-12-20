@@ -1,0 +1,37 @@
+import SwiftUI
+
+/// Lightweight device preferences stored in `UserDefaults`. Read them with `@AppStorage(AppSettings.Key.x)`.
+/// They live here, not in SwiftData, because non-view code (haptics, motion) reads them synchronously.
+/// Progress-type state (streaks, reminders, home location) lives in the `UserPrefs` SwiftData model.
+enum AppSettings {
+    enum Key {
+        static let hasCompletedOnboarding = "onboarding.completed"
+        static let appearance = "settings.appearance"
+        static let hapticsEnabled = "settings.hapticsEnabled"
+        static let gentleMode = "settings.gentleMode"
+        static let smartAnalysisEnabled = "settings.smartAnalysisEnabled"
+    }
+}
+
+/// Appearance choice in Settings. Stored as its raw value under `AppSettings.Key.appearance`.
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case dark, light, system
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .dark: return "Dark"
+        case .light: return "Light"
+        case .system: return "Auto"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .dark: return .dark
+        case .light: return .light
+        case .system: return nil
+        }
+    }
+}
