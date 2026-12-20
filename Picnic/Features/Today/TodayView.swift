@@ -83,6 +83,9 @@ struct TodayView: View {
                             Haptics.impact(.medium)
                             appState.openDeck(BasketService.deck(for: basket, progress: basketProgress))
                         }
+                    } onBonusShuffle: {
+                        Haptics.impact(.medium)
+                        appState.openDeck(.randomShuffle())
                     }
 
                     if let item = continueItem() {
