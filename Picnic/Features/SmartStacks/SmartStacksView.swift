@@ -138,7 +138,7 @@ struct SmartStackTile: View {
                 }
                 .frame(width: 38, height: 38)
                 Spacer(minLength: 0)
-                PolaroidStack(assetIDs: Array((summary?.assetIDs ?? []).prefix(3)))
+                SmartPolaroidStack(assetIDs: Array((summary?.assetIDs ?? []).prefix(3)))
                     .frame(width: 58, height: 48)
             }
 
@@ -180,7 +180,7 @@ struct SmartStackTile: View {
 }
 
 /// Three slightly rotated thumbnails, like a little pile of polaroids.
-struct PolaroidStack: View {
+struct SmartPolaroidStack: View {
     let assetIDs: [String]
 
     var body: some View {

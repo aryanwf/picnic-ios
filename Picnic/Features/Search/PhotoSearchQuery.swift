@@ -1,7 +1,7 @@
 import Foundation
 
 /// A parsed natural-language-ish query: "dog", "beach 2021", "receipt", "snow december", "screenshots 2020".
-struct SearchQuery: Equatable {
+struct PhotoSearchQuery: Equatable {
     var terms: [String] = []
     var years: Set<Int> = []
     var months: Set<Int> = []
@@ -46,7 +46,7 @@ struct SearchQuery: Equatable {
 }
 
 /// Matches queries against Vision labels, OCR text and dates.
-enum SearchMatcher {
+enum PhotoSearchMatcher {
     /// Words people type, mapped to Vision classification identifiers (and themselves).
     private static let synonyms: [String: [String]] = [
         "dog": ["dog", "puppy", "canine"],
@@ -89,7 +89,7 @@ enum SearchMatcher {
     private static let receiptWords = ["total", "subtotal", "tax", "receipt", "visa", "mastercard", "change due", "amount"]
 
     /// Ranked asset IDs (best match first, newest first on ties).
-    static func results(for query: SearchQuery, in assets: [AnalyzedAsset]) -> [String] {
+    static func results(for query: PhotoSearchQuery, in assets: [AnalyzedAsset]) -> [String] {
         guard !query.isEmpty else { return [] }
         let calendar = Calendar.current
         var scored: [(id: String, score: Double, date: Date)] = []

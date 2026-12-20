@@ -16,7 +16,7 @@ struct SearchView: View {
     @FocusState private var isFieldFocused: Bool
 
     private var monitor: AnalysisMonitor { AnalysisMonitor.shared }
-    private var query: SearchQuery { SearchQuery(text) }
+    private var query: PhotoSearchQuery { PhotoSearchQuery(text) }
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 3)
 
@@ -221,7 +221,7 @@ struct SearchView: View {
         let container = modelContext.container
         let loaded = await AnalysisSnapshot.load(container: container)
         let chips = await Task.detached(priority: .userInitiated) {
-            SearchMatcher.suggestions(from: loaded)
+            PhotoSearchMatcher.suggestions(from: loaded)
         }.value
         index = loaded
         isIndexLoaded = true
@@ -229,7 +229,7 @@ struct SearchView: View {
     }
 
     private func runSearch() async {
-        let parsed = SearchQuery(text)
+        let parsed = PhotoSearchQuery(text)
         guard !parsed.isEmpty else {
             results = []
             isSearching = false
@@ -240,7 +240,7 @@ struct SearchView: View {
         isSearching = true
         let snapshot = index
         let found = await Task.detached(priority: .userInitiated) {
-            SearchMatcher.results(for: parsed, in: snapshot)
+            PhotoSearchMatcher.results(for: parsed, in: snapshot)
         }.value
         isSearching = false
         if Task.isCancelled { return }
