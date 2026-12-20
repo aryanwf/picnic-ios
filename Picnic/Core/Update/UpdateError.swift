@@ -37,7 +37,6 @@ enum UpdateStep: Int, CaseIterable, Identifiable, Comparable {
 
 /// Everything that can go wrong while checking for or installing an update, with a human message for each.
 enum UpdateError: Error, Equatable, LocalizedError {
-    case noToken
     case network(String)
     case unauthorized
     case notFound(String)
@@ -62,9 +61,8 @@ enum UpdateError: Error, Equatable, LocalizedError {
 
     var title: String {
         switch self {
-        case .noToken: return "Connect GitHub first"
         case .network: return "Network problem"
-        case .unauthorized: return "GitHub rejected the token"
+        case .unauthorized: return "GitHub rejected the saved token"
         case .notFound: return "Release not found"
         case .forbidden: return "GitHub refused the request"
         case .http: return "GitHub returned an error"
@@ -89,16 +87,14 @@ enum UpdateError: Error, Equatable, LocalizedError {
 
     var message: String {
         switch self {
-        case .noToken:
-            return "Picnic's releases live in a private GitHub repo. Add a read-only GitHub token in Settings › Updates to check for and download updates."
         case .network(let detail):
             return "Picnic couldn't reach GitHub. Check your connection and try again. (\(detail))"
         case .unauthorized:
-            return "GitHub answered 401 Unauthorized. The token is wrong, expired or revoked. Create a new fine-grained token and paste it in Settings › Updates."
+            return "GitHub answered 401 Unauthorized for the saved token: it's wrong, expired or revoked. \(UpdateConfig.repoSlug) is public, so updates don't need a token. Remove it in Settings › Updates, or replace it with a new one."
         case .notFound(let what):
-            return "GitHub answered 404 for \(what). Either the token can't see \(UpdateConfig.repoSlug) (give it read-only Contents access to that repo) or no release has been published yet."
+            return "GitHub answered 404 for \(what). The \(UpdateConfig.releaseTag) release may not be published yet, or CI is replacing it right now. Try again in a minute."
         case .forbidden(let detail):
-            return "GitHub answered 403. This is usually the API rate limit or a token without access to \(UpdateConfig.repoSlug). (\(detail))"
+            return "GitHub answered 403 or 429, which almost always means a rate limit. Wait a few minutes and try again. A token in Settings › Updates is optional but raises the API limit. (\(detail))"
         case .http(let status, let what):
             return "GitHub answered HTTP \(status) for \(what). Try again in a moment."
         case .releaseIncomplete(let missing):
@@ -142,7 +138,7 @@ enum UpdateError: Error, Equatable, LocalizedError {
 
     var isRetryable: Bool {
         switch self {
-        case .notInLiveContainer, .multitaskMode, .unexpectedLocation, .relaunchFailed, .bundleIDMismatch, .noToken:
+        case .notInLiveContainer, .multitaskMode, .unexpectedLocation, .relaunchFailed, .bundleIDMismatch:
             return false
         case .swapFailed(_, let rolledBack):
             return rolledBack
@@ -151,10 +147,11 @@ enum UpdateError: Error, Equatable, LocalizedError {
         }
     }
 
-    /// True for token problems, so the UI can point at the token field.
+    /// True when the optional token settings can help (a rejected token, or a rate limit a token would raise),
+    /// so the UI can point at them.
     var isAuthProblem: Bool {
         switch self {
-        case .noToken, .unauthorized, .notFound, .forbidden: return true
+        case .unauthorized, .forbidden: return true
         default: return false
         }
     }

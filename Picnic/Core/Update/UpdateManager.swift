@@ -5,7 +5,6 @@ import UIKit
 enum UpdateCheckStatus: Equatable {
     case idle
     case checking
-    case needsToken
     case upToDate
     case available
     case failed(UpdateError)
@@ -91,9 +90,8 @@ final class UpdateManager {
 
     var statusText: String {
         switch checkStatus {
-        case .idle: return hasToken ? "Not checked yet" : "Connect GitHub to check for updates"
+        case .idle: return "Not checked yet"
         case .checking: return "Checking…"
-        case .needsToken: return "Connect GitHub to check for updates"
         case .upToDate: return "Picnic is up to date"
         case .available: return "Picnic \(manifest?.displayVersion ?? "") is available"
         case .failed(let error): return error.title
@@ -119,9 +117,9 @@ final class UpdateManager {
         await autoCheckIfDue()
     }
 
-    /// Checks when automatic checks are on, a token exists and the last check is older than the interval.
+    /// Checks when automatic checks are on and the last check is older than the interval. No token needed.
     func autoCheckIfDue() async {
-        guard didLaunch, autoCheckEnabled, hasToken, !installState.isRunning, !isChecking else { return }
+        guard didLaunch, autoCheckEnabled, !installState.isRunning, !isChecking else { return }
         let now = Date()
         if let lastCheck, now >= lastCheck, now.timeIntervalSince(lastCheck) < UpdateConfig.autoCheckInterval {
             return
@@ -131,18 +129,11 @@ final class UpdateManager {
 
     func checkForUpdates(userInitiated: Bool) async {
         guard !isChecking else { return }
-        guard let token = GitHubTokenStore.load() else {
-            hasToken = false
-            maskedToken = nil
-            checkStatus = .needsToken
-            if userInitiated { log.add("Check skipped: no GitHub token") }
-            return
-        }
-        hasToken = true
+        let client = makeClient()
         checkStatus = .checking
-        log.add(userInitiated ? "Checking for updates (manual)" : "Checking for updates (automatic)")
+        log.add("\(userInitiated ? "Checking for updates (manual)" : "Checking for updates (automatic)") \(client.hasToken ? "via the GitHub API with the saved token" : "anonymously from the public release")")
         do {
-            let latest = try await GitHubClient(token: token).fetchLatest()
+            let latest = try await client.fetchLatest()
             recordCheck()
             apply(latest)
             if userInitiated {
@@ -156,7 +147,18 @@ final class UpdateManager {
         }
     }
 
+    /// A client with the saved token if there is one, otherwise an anonymous one. Refreshes the token state.
+    private func makeClient() -> GitHubClient {
+        let token = GitHubTokenStore.load()
+        hasToken = token != nil
+        maskedToken = token.map(GitHubTokenStore.masked)
+        return GitHubClient(token: token)
+    }
+
     private func apply(_ latest: GitHubClient.LatestRelease) {
+        if let tokenError = latest.tokenError {
+            log.warn("GitHub rejected the saved token (\(tokenError.title)); used the public release link instead")
+        }
         manifest = latest.manifest
         manifestJSON = latest.manifestJSON
         ipaAssetURL = latest.ipaAssetURL
@@ -200,7 +202,7 @@ final class UpdateManager {
         let saved = GitHubTokenStore.load()
         hasToken = saved != nil
         maskedToken = saved.map(GitHubTokenStore.masked)
-        if checkStatus == .needsToken || checkStatus.isAuthFailure {
+        if checkStatus.isAuthFailure {
             checkStatus = .idle
         }
         log.add("GitHub token saved to the Keychain (\(maskedToken ?? "?"))")
@@ -211,19 +213,21 @@ final class UpdateManager {
         GitHubTokenStore.clear()
         hasToken = false
         maskedToken = nil
-        checkStatus = .needsToken
-        log.add("GitHub token removed")
+        if checkStatus.isAuthFailure {
+            checkStatus = .idle
+        }
+        log.add("GitHub token removed; updates use the public release")
     }
 
-    /// Tests the saved token against the release endpoint. Returns (success, message).
+    /// Tests the saved token against the API, without the anonymous fallback. Returns (success, message).
     func testConnection() async -> (Bool, String) {
-        guard let token = GitHubTokenStore.load() else { return (false, "No token saved.") }
-        log.add("Testing GitHub connection")
+        guard let token = GitHubTokenStore.load() else { return (false, "No token saved. Updates work without one.") }
+        log.add("Testing the GitHub token")
         do {
-            let latest = try await GitHubClient(token: token).fetchLatest()
+            let latest = try await GitHubClient(token: token).fetchLatest(allowAnonymousFallback: false)
             recordCheck()
             apply(latest)
-            return (true, "Connected to \(UpdateConfig.repoSlug). Latest build: \(latest.manifest.displayVersion).")
+            return (true, "Token works with \(UpdateConfig.repoSlug). Latest build: \(latest.manifest.displayVersion).")
         } catch {
             let updateError = UpdateError.wrap(error)
             log.error("Connection test failed: \(updateError.message)")
@@ -323,9 +327,8 @@ final class UpdateManager {
             log.add("Environment: \(environment.summary)")
             log.add("LC_HOME_PATH=\(environment.lcHomePath ?? "<unset>"), LP_HOME_PATH=\(environment.lpHomePath ?? "<unset>"), LCSharedUtils=\(environment.hasLCRuntime ? "yes" : "no"), scheme=\(environment.hostScheme)")
             try environment.requireSelfUpdatable()
-            guard let token = GitHubTokenStore.load() else { throw UpdateError.noToken }
-            let client = GitHubClient(token: token)
-            log.add("Refreshing the release manifest")
+            let client = makeClient()
+            log.add("Refreshing the release manifest \(client.hasToken ? "via the GitHub API" : "from the public release")")
             let latest = try await client.fetchLatest()
             recordCheck()
             apply(latest)
@@ -510,8 +513,8 @@ final class UpdateManager {
         log.add("Copied diagnostics")
     }
 
-    /// Opens `livecontainer://install?url=<ipaURL>`. LiveContainer blocks this URL while a guest app runs in it,
-    /// and the private repo's browser link needs a signed-in GitHub session, so the release page is offered too.
+    /// Opens `livecontainer://install?url=<ipaURL>` with the public IPA link, which LiveContainer can download
+    /// directly. LiveContainer ignores this URL while a guest app runs in it, so the release page is offered too.
     func openInstallViaLiveContainer() {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
         let encoded = browserIPAURLString.addingPercentEncoding(withAllowedCharacters: allowed) ?? browserIPAURLString

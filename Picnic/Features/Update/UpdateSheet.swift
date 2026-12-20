@@ -84,7 +84,7 @@ struct UpdateDetailsView: View {
                         Label("Update now", systemImage: "arrow.down.circle.fill")
                     }
                     .buttonStyle(.picnicPrimary)
-                    .disabled(!updater.hasToken || updater.isChecking)
+                    .disabled(updater.isChecking)
                 } else {
                     Button {
                         Task { await updater.checkForUpdates(userInitiated: true) }
@@ -92,15 +92,10 @@ struct UpdateDetailsView: View {
                         Text(updater.isChecking ? "Checking…" : "Check for updates")
                     }
                     .buttonStyle(.picnicPrimary)
-                    .disabled(!updater.hasToken || updater.isChecking)
+                    .disabled(updater.isChecking)
                 }
                 Button("Not now") { dismiss() }
                     .buttonStyle(.picnicSecondary)
-                if !updater.hasToken {
-                    Text("Add a GitHub token in Settings › Updates first.")
-                        .font(PicnicFont.footnote)
-                        .foregroundStyle(PicnicColor.textSecondary)
-                }
             }
             .padding(.horizontal, Spacing.screen)
             .padding(.vertical, Spacing.sm)

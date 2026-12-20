@@ -21,7 +21,7 @@ enum UpdateDiagnostics {
         lines.append("Bundle path: \(environment.bundleURL.path)")
         lines.append("Executable: \(Bundle.main.executablePath ?? "<nil>")")
         lines.append("Repo: \(UpdateConfig.repoSlug) @ \(UpdateConfig.releaseTag)")
-        lines.append("Token: \(manager.hasToken ? "saved (\(manager.maskedToken ?? "?"))" : "none")")
+        lines.append("Token: \(manager.hasToken ? "saved (\(manager.maskedToken ?? "?")), API with public fallback" : "none, anonymous public downloads")")
         lines.append("Auto-check: \(manager.autoCheckEnabled ? "on" : "off"), last check: \(manager.lastCheck.map { ISO8601DateFormatter().string(from: $0) } ?? "never")")
         lines.append("Check status: \(describe(manager.checkStatus))")
         lines.append("Install state: \(describe(manager.installState))")
@@ -73,7 +73,6 @@ enum UpdateDiagnostics {
         switch status {
         case .idle: return "idle"
         case .checking: return "checking"
-        case .needsToken: return "needs token"
         case .upToDate: return "up to date"
         case .available: return "update available"
         case .failed(let error): return "failed: \(error.title)"
