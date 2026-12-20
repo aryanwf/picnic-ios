@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// End-of-session summary (spec §6.4): kept / archived / favorited counts, bytes ready to free,
-/// confetti, and a "Review Archive" CTA.
+/// a light confetti shower when a whole deck is finished (optional in Settings), and a "Review Archive" CTA.
 /// Shown by the swiper when a deck ends or the user exits after sorting something.
 struct SessionSummaryView: View {
     let stats: SessionSummaryStats
@@ -10,6 +10,7 @@ struct SessionSummaryView: View {
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @AppStorage(AppSettings.Key.gentleMode) private var gentleMode = false
+    @AppStorage(AppSettings.Key.finishConfetti) private var confettiEnabled = true
     @State private var appeared = false
 
     private var reduceMotion: Bool { systemReduceMotion || gentleMode }
@@ -55,8 +56,9 @@ struct SessionSummaryView: View {
             .padding(.horizontal, Spacing.screen)
             .padding(.bottom, Spacing.md)
 
-            if stats.sorted > 0 {
-                ConfettiView()
+            if stats.deckFinished && stats.sorted > 0 && confettiEnabled {
+                ConfettiView(particleCount: 36, duration: 2.2)
+                    .opacity(0.8)
                     .ignoresSafeArea()
             }
         }
