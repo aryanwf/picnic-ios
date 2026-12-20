@@ -18,6 +18,7 @@ struct SwiperView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppSettings.Key.gentleMode) private var gentleMode = false
     @AppStorage(AppSettings.Key.videoMuted) private var videoMuted = true
+    @AppStorage(AppSettings.Key.videoAutoplay) private var autoplayRaw = VideoAutoplayMode.on.rawValue
 
     @State private var model: SwiperModel
     @State private var autoplay = VideoAutoplayController()
@@ -42,6 +43,7 @@ struct SwiperView: View {
     }
 
     private var reduceMotion: Bool { systemReduceMotion || gentleMode }
+    private var autoplayMode: VideoAutoplayMode { VideoAutoplayMode(storedValue: autoplayRaw) }
 
     var body: some View {
         ZStack {
@@ -68,6 +70,7 @@ struct SwiperView: View {
             model.mutedTint = gentleMode
             autoplay.configure(manager: photos.imageManager)
             autoplay.setMuted(videoMuted)
+            autoplay.setMode(autoplayMode)
             await model.load(photos: photos, context: modelContext)
             syncAutoplay()
         }
@@ -82,6 +85,10 @@ struct SwiperView: View {
         }
         .onChange(of: videoMuted) { _, muted in
             autoplay.setMuted(muted)
+        }
+        .onChange(of: autoplayRaw) { _, _ in
+            autoplay.setMode(autoplayMode)
+            syncAutoplay()
         }
         .onChange(of: summary != nil) { _, hasSummary in
             if hasSummary { autoplay.release() }
@@ -262,7 +269,7 @@ struct SwiperView: View {
             dragOffset: isTop ? dragOffset : .zero,
             threshold: threshold,
             showsStamps: isTop,
-            autoplay: isTop ? autoplay : nil,
+            autoplay: isTop && autoplayMode != .off ? autoplay : nil,
             reduceMotion: reduceMotion
         )
         .frame(width: size.width, height: size.height)
@@ -293,7 +300,7 @@ struct SwiperView: View {
                 .accessibilityAction(named: "Undo") { undo() }
                 .accessibilityAction(named: "View full screen") { zoomItem = SwiperAssetItem(asset: asset) }
                 .accessibilityActions {
-                    if asset.isVideo {
+                    if asset.isVideo && autoplayMode != .off {
                         Button(autoplay.isUserPaused ? "Play" : "Pause") { autoplay.togglePause() }
                         Button(videoMuted ? "Unmute" : "Mute") { videoMuted.toggle() }
                     }

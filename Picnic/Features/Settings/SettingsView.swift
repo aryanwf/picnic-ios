@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Key.appearance) private var appearanceRaw = AppearanceMode.dark.rawValue
     @AppStorage(AppSettings.Key.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettings.Key.gentleMode) private var gentleMode = false
+    @AppStorage(AppSettings.Key.videoAutoplay) private var videoAutoplayRaw = VideoAutoplayMode.on.rawValue
     @AppStorage(AppSettings.Key.dailyGoalCount) private var dailyGoal = DailyGoal.defaultValue
     @AppStorage(AppSettings.Key.dailyReminderOn) private var reminderOn = false
     @AppStorage(AppSettings.Key.dailyReminderHour) private var reminderHour = DailyReminder.defaultHour
@@ -69,6 +70,18 @@ struct SettingsView: View {
                 Text("Feel")
             } footer: {
                 Text("Gentle Mode calms motion and colors.")
+            }
+
+            Section {
+                Picker("Autoplay videos", selection: $videoAutoplayRaw) {
+                    ForEach(VideoAutoplayMode.allCases) { mode in
+                        Text(mode.title).tag(mode.rawValue)
+                    }
+                }
+            } header: {
+                Text("Videos")
+            } footer: {
+                Text("Videos play on their own when they reach the top of the deck, muted until you turn the sound on. \"On Wi-Fi only\" skips iCloud downloads on cellular and in Low Data Mode.")
             }
 
             Section {
