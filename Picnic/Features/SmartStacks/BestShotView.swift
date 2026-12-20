@@ -51,9 +51,11 @@ struct BestShotView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: assetIDs) { load() }
         .sheet(isPresented: $isComparePresented) {
-            BestShotCompareSheet(assetIDs: shots.map(\.id)) {
+            BestShotCompareSheet(assetIDs: shots.map(\.id), bestAssetID: suggestedID) {
                 isComparePresented = false
+                afterCompare()
             }
+            .environment(photos)
         }
     }
 
@@ -276,6 +278,17 @@ struct BestShotView: View {
         try? modelContext.save()
         Haptics.success()
         finish()
+    }
+
+    /// Compare saves its own decisions. If they settled the group, resolve it and leave.
+    private func afterCompare() {
+        load()
+        let open = shots.filter { modelContext.assetRecord(id: $0.id)?.decision != .kept }
+        if shots.count <= 1 || open.isEmpty {
+            resolveGroup(best: shots.first(where: { modelContext.assetRecord(id: $0.id)?.decision == .kept })?.id)
+            try? modelContext.save()
+            finish()
+        }
     }
 
     private func markNotDuplicates() {
