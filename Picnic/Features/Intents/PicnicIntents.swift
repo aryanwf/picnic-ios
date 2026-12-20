@@ -39,8 +39,8 @@ struct SpaceFreedIntent: AppIntent {
     }
 
     static func message(for stats: IntentRouter.Stats) -> String {
-        let freed = ByteCountFormatter.string(fromByteCount: stats.bytesFreed, countStyle: .file)
-        let waiting = ByteCountFormatter.string(fromByteCount: stats.archivedBytes, countStyle: .file)
+        let freed = ByteFormatter.string(stats.bytesFreed)
+        let waiting = ByteFormatter.string(stats.archivedBytes)
         var parts: [String] = []
         if stats.bytesFreed > 0 {
             let times = stats.cleanups == 1 ? "one cleanup" : "\(stats.cleanups) cleanups"
