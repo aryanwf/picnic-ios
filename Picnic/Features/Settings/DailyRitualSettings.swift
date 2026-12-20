@@ -40,8 +40,21 @@ enum DailyReminder {
     private static let messages: [(String, String)] = [
         ("Your picnic basket is ready", "Twenty photos, three minutes. Let's go."),
         ("Remember this?", "A few forgotten moments are waiting for you."),
-        ("Keep the streak going", "A quick sort keeps your library tidy and your streak alive.")
+        ("A tidy library", "A quick sort keeps your photos easy to find.")
     ]
+
+    /// Re-adds an already scheduled reminder whose text is no longer in `messages`
+    /// (for example the old streak reminder), keeping its time.
+    static func refreshScheduledContent() async {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests()
+        guard let request = pending.first(where: { $0.identifier == identifier }),
+              !messages.contains(where: { $0.0 == request.content.title }),
+              let trigger = request.trigger as? UNCalendarNotificationTrigger,
+              let hour = trigger.dateComponents.hour,
+              let minute = trigger.dateComponents.minute else { return }
+        await schedule(hour: hour, minute: minute)
+    }
 
     /// Asks for notification permission. Returns true if alerts are allowed.
     static func requestAuthorization() async -> Bool {

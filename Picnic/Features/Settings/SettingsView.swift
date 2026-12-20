@@ -151,7 +151,7 @@ struct SettingsView: View {
         .confirmationDialog("Reset stats?", isPresented: $confirmResetStats, titleVisibility: .visible) {
             Button("Reset stats", role: .destructive) { resetStats() }
         } message: {
-            Text("Clears sessions, space-freed history, baskets, achievements and your streak. Sorting progress and the Archive stay.")
+            Text("Clears sessions, space-freed history, baskets and achievements. Sorting progress and the Archive stay.")
         }
         .confirmationDialog("Forget sorting decisions?", isPresented: $confirmForgetDecisions, titleVisibility: .visible) {
             Button("Forget decisions", role: .destructive) { forgetDecisions() }
@@ -191,10 +191,6 @@ struct SettingsView: View {
         try? modelContext.delete(model: CleanupEvent.self)
         try? modelContext.delete(model: Achievement.self)
         try? modelContext.delete(model: DayBasket.self)
-        let prefs = modelContext.userPrefs()
-        prefs.streakCount = 0
-        prefs.longestStreak = 0
-        prefs.lastActiveDay = nil
         UserDefaults.standard.set(Date().timeIntervalSinceReferenceDate, forKey: AppSettings.Key.statsResetAt)
         try? modelContext.save()
         Haptics.success()

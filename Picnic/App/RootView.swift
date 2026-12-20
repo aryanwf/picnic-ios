@@ -57,6 +57,9 @@ struct RootView: View {
         .onAppear {
             IntentRouter.shared.attach(appState: appState, container: modelContext.container, photos: photos)
         }
+        .task {
+            await DailyReminder.refreshScheduledContent()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 photos.refreshAuthorization()
