@@ -22,7 +22,7 @@ struct UpdateFailureView: View {
                             .foregroundStyle(PicnicColor.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                         if error.isAuthProblem {
-                            Text("Settings › Updates › GitHub access")
+                            Text("Settings › Updates › GitHub token (optional)")
                                 .font(PicnicFont.footnote)
                                 .foregroundStyle(PicnicColor.lime)
                         }
@@ -109,7 +109,7 @@ struct UpdateFailureView: View {
                 FallbackRow(
                     icon: copiedItem == "link" ? "checkmark" : "link",
                     title: copiedItem == "link" ? "Link copied" : "Copy IPA link",
-                    subtitle: "Paste it into LiveContainer's install field or a browser."
+                    subtitle: "The public direct link to Picnic.ipa, no sign-in needed. Paste it into LiveContainer's install field or Safari."
                 ) {
                     updater.copyIPALink()
                     markCopied("link")
@@ -118,7 +118,7 @@ struct UpdateFailureView: View {
                 FallbackRow(
                     icon: "square.and.arrow.down",
                     title: "Install via LiveContainer",
-                    subtitle: "Opens livecontainer://install. LiveContainer blocks it while Picnic runs inside it, and the private repo's link needs a URL LiveContainer can download."
+                    subtitle: "Opens livecontainer://install with the public IPA link, which LiveContainer downloads and installs itself. LiveContainer ignores it while Picnic is running inside it; if nothing happens, copy the link instead."
                 ) {
                     updater.openInstallViaLiveContainer()
                 }
@@ -126,7 +126,7 @@ struct UpdateFailureView: View {
                 FallbackRow(
                     icon: "safari",
                     title: "Open release page in Safari",
-                    subtitle: "Sign in to GitHub there, download Picnic.ipa and install it from LiveContainer."
+                    subtitle: "Download Picnic.ipa from the public release and install it from LiveContainer."
                 ) {
                     updater.openReleasePage()
                 }
