@@ -19,6 +19,8 @@ struct TodayView: View {
     @State private var isBuildingBasket = false
     @State private var onThisDay = OnThisDayInfo()
     @State private var screenshotCount = 0
+    /// Which of today's basket photos are still in the library (keyed by the basket's IDs so a new basket reloads it).
+    @State private var basketAvailability: (ids: [String], available: Set<String>)?
 
     private var progress: MonthProgressModel { MonthProgressModel.shared }
 
@@ -30,9 +32,21 @@ struct TodayView: View {
         "\(photos.changeToken)|\(decidedRecords.count)|\(photos.authorization.canRead)"
     }
 
+    private var basketRefreshKey: String {
+        "\(photos.changeToken)|\(todaysBasket?.assetIDs.joined(separator: ",") ?? "")"
+    }
+
+    private func basketProgress(for basket: DayBasket?) -> BasketProgress? {
+        guard let basket else { return nil }
+        let available = basketAvailability.flatMap { $0.ids == basket.assetIDs ? $0.available : nil }
+        return BasketProgress(basket: basket, available: available, records: decidedRecords)
+    }
+
     var body: some View {
         let decided = Set(decidedRecords.map(\.assetID))
         let stats = PicnicStats.compute(records: decidedRecords, sessions: sessions, cleanups: cleanups, baskets: baskets)
+        let basket = todaysBasket
+        let basketProgress = basketProgress(for: basket)
 
         NavigationStack {
             ScrollView {
@@ -60,14 +74,14 @@ struct TodayView: View {
                     .padding(.vertical, Spacing.xs)
 
                     PicnicBasketCard(
-                        basket: todaysBasket,
-                        decided: decided,
+                        basket: basket,
+                        basketProgress: basketProgress,
                         isBuilding: isBuildingBasket,
                         canRead: photos.authorization.canRead
                     ) {
-                        if let basket = todaysBasket {
+                        if let basket, let basketProgress {
                             Haptics.impact(.medium)
-                            appState.openDeck(BasketService.deck(for: basket, decided: decided))
+                            appState.openDeck(BasketService.deck(for: basket, progress: basketProgress))
                         }
                     }
 
@@ -126,6 +140,14 @@ struct TodayView: View {
             }
             .task(id: refreshKey) {
                 await refresh(decided: decided, stats: stats)
+            }
+            .task(id: basketRefreshKey) {
+                await refreshBasketAvailability()
+            }
+            .onChange(of: basketProgress?.isFinished) { _, finished in
+                if finished == true, let basket, let basketProgress {
+                    BasketService.updateCompletion(of: basket, progress: basketProgress, context: modelContext)
+                }
             }
             .task(id: photos.authorization) {
                 await buildBasketIfNeeded()
@@ -191,8 +213,8 @@ struct TodayView: View {
 
     private func refresh(decided: Set<String>, stats: PicnicStats) async {
         modelContext.syncStreak(with: stats)
-        if let basket = todaysBasket {
-            BasketService.updateCompletion(of: basket, decided: decided, context: modelContext)
+        if let basket = todaysBasket, let basketProgress = basketProgress(for: basket) {
+            BasketService.updateCompletion(of: basket, progress: basketProgress, context: modelContext)
         }
         guard photos.authorization.canRead else {
             onThisDay = OnThisDayInfo()
@@ -215,6 +237,16 @@ struct TodayView: View {
         onThisDay = info.0
         screenshotCount = info.1
         await progress.refresh(photos: photos, decided: decided)
+    }
+
+    private func refreshBasketAvailability() async {
+        guard let basket = todaysBasket, photos.authorization.canRead else {
+            basketAvailability = nil
+            return
+        }
+        let ids = basket.assetIDs
+        let available = await BasketService.loadAvailableIDs(in: basket, photos: photos)
+        basketAvailability = (ids, available)
     }
 
     private func buildBasketIfNeeded() async {

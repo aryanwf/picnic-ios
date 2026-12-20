@@ -10,9 +10,14 @@ struct BasketView: View {
     @Query(filter: #Predicate<AssetRecord> { $0.decisionRaw != "undecided" }) private var decidedRecords: [AssetRecord]
 
     @State private var isBuilding = false
+    @State private var availability: (ids: [String], available: Set<String>)?
 
     private var basket: DayBasket? {
         baskets.first { Calendar.current.isDateInToday($0.day) }
+    }
+
+    private func available(for basket: DayBasket) -> Set<String>? {
+        availability.flatMap { $0.ids == basket.assetIDs ? $0.available : nil }
     }
 
     private var decisions: [String: Decision] {
@@ -36,21 +41,28 @@ struct BasketView: View {
                 }
 
                 if let basket {
-                    let sortedCount = basket.assetIDs.filter { decisionMap[$0] != nil }.count
+                    let available = available(for: basket)
+                    let progress = BasketProgress(basket: basket, available: available, records: decidedRecords)
                     HStack {
-                        BigNumberHeader(value: "\(sortedCount)/\(basket.assetIDs.count)", label: "Sorted", size: 40)
+                        BigNumberHeader(value: "\(progress.done)/\(progress.total)", label: "Sorted", size: 40)
                         Spacer()
-                        Button {
-                            appState.openDeck(BasketService.deck(for: basket, decided: Set(decisionMap.keys)))
-                        } label: {
-                            Label(sortedCount == 0 ? "Start" : "Continue", systemImage: "play.fill")
+                        if !progress.isFinished {
+                            Button {
+                                appState.openDeck(BasketService.deck(for: basket, progress: progress))
+                            } label: {
+                                Label(progress.done == 0 ? "Start" : "Continue", systemImage: "play.fill")
+                            }
+                            .buttonStyle(.picnicPrimary(fullWidth: false))
                         }
-                        .buttonStyle(.picnicPrimary(fullWidth: false))
                     }
 
                     LazyVGrid(columns: columns, spacing: 8) {
-                        ForEach(basket.assetIDs, id: \.self) { id in
-                            BasketCell(assetID: id, decision: decisionMap[id])
+                        ForEach(uniqued(basket.assetIDs), id: \.self) { id in
+                            BasketCell(
+                                assetID: id,
+                                decision: decisionMap[id],
+                                isGone: available.map { !$0.contains(id) } ?? false
+                            )
                         }
                     }
                 } else if isBuilding {
@@ -75,29 +87,48 @@ struct BasketView: View {
             _ = await BasketService.ensureTodaysBasket(context: modelContext, photos: photos)
             isBuilding = false
         }
+        .task(id: "\(photos.changeToken)|\(basket?.assetIDs.joined(separator: ",") ?? "")") {
+            guard let basket, photos.authorization.canRead else { return }
+            let ids = basket.assetIDs
+            let loaded = await BasketService.loadAvailableIDs(in: basket, photos: photos)
+            availability = (ids, loaded)
+        }
+    }
+
+    private func uniqued(_ ids: [String]) -> [String] {
+        var seen = Set<String>()
+        return ids.filter { seen.insert($0).inserted }
     }
 }
 
 private struct BasketCell: View {
     let assetID: String
     let decision: Decision?
+    /// No longer in the library (deleted or emptied from the Archive).
+    var isGone: Bool = false
+
+    private var badge: (symbol: String, color: Color)? {
+        if isGone { return ("trash.fill", PicnicColor.archive) }
+        guard let decision, decision != .undecided else { return nil }
+        return (symbol(for: decision), color(for: decision))
+    }
 
     var body: some View {
         TabAssetThumbnail(assetID: assetID, cornerRadius: Radius.sm)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                if decision != nil {
+                if badge != nil {
                     RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
                         .fill(Color.black.opacity(0.45))
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if let decision {
-                    Image(systemName: symbol(for: decision))
+                if let badge {
+                    Image(systemName: badge.symbol)
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(PicnicColor.onLime)
                         .frame(width: 24, height: 24)
-                        .background(Circle().fill(color(for: decision)))
+                        .background(Circle().fill(badge.color))
                         .padding(6)
                 }
             }

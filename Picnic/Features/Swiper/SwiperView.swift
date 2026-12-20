@@ -521,6 +521,8 @@ struct SwiperView: View {
     }
 
     private func exitDeck() {
+        // Closing mid-throw would drop the card's decision before `commit` saves it.
+        guard !isAnimatingOut else { return }
         if summary != nil || model.sortedCount == 0 && model.favoritedCount == 0 {
             appState.closeDeck()
             return

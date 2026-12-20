@@ -90,27 +90,97 @@ enum BasketService {
         return basket
     }
 
-    static func remainingIDs(in basket: DayBasket, decided: Set<String>) -> [String] {
-        basket.assetIDs.filter { !decided.contains($0) }
+    /// IDs of the basket's photos that are still in the library, using the same fetch as the swiper's deck.
+    /// Touches PhotoKit, so call it off the main thread.
+    nonisolated static func availableIDs(in assetIDs: [String], photos: PhotoLibraryService) -> Set<String> {
+        Set(photos.fetchAssets(withIDs: assetIDs).map(\.localIdentifier))
     }
 
-    /// The deck for the basket's undecided photos (or all of them if everything is sorted).
-    static func deck(for basket: DayBasket, decided: Set<String>) -> DeckSource {
-        let remaining = remainingIDs(in: basket, decided: decided)
-        return .assets(
+    static func loadAvailableIDs(in basket: DayBasket, photos: PhotoLibraryService) async -> Set<String> {
+        let ids = basket.assetIDs
+        return await Task.detached(priority: .userInitiated) { availableIDs(in: ids, photos: photos) }.value
+    }
+
+    /// The deck for the basket's photos that are still to sort. It deals exactly `progress.remainingIDs`.
+    static func deck(for basket: DayBasket, progress: BasketProgress) -> DeckSource {
+        .assets(
             kind: .basket,
             title: "Picnic Basket",
             ref: "basket-\(BasketComposer.dayKey(basket.day))",
-            assetIDs: remaining.isEmpty ? basket.assetIDs : remaining
+            assetIDs: progress.remainingIDs
         )
     }
 
-    /// Marks the basket complete once every photo in it is decided.
-    static func updateCompletion(of basket: DayBasket, decided: Set<String>, context: ModelContext) {
-        let done = !basket.assetIDs.isEmpty && remainingIDs(in: basket, decided: decided).isEmpty
-        if done != basket.completed {
-            basket.completed = done
+    /// Marks the basket complete once nothing is left in it. Once finished it stays finished, so restoring a photo
+    /// from the Archive later doesn't take the day's basket away from the stats.
+    static func updateCompletion(of basket: DayBasket, progress: BasketProgress, context: ModelContext) {
+        if progress.isFinished && !basket.completed {
+            basket.completed = true
             try? context.save()
         }
+    }
+}
+
+/// How far along a day's basket is. "Remaining" uses `DeckEligibility`, the swiper's own rule: photos that
+/// are still in the library and not handled yet. Later counts as handled for the day, and photos that left
+/// the library (deleted, emptied from the Archive) count as done because no deck can ever show them.
+struct BasketProgress: Equatable {
+    /// Distinct photos in the basket.
+    let total: Int
+    /// The photos still to sort, in basket order. This is exactly what the basket deck deals.
+    let remainingIDs: [String]
+    let kept: Int
+    let archived: Int
+    let later: Int
+    /// Photos no longer in the library.
+    let removed: Int
+    /// Space the basket's archived photos take (freed when the Archive is emptied).
+    let archivedBytes: Int64
+
+    var remaining: Int { remainingIDs.count }
+    var done: Int { total - remaining }
+    var fraction: Double { total == 0 ? 0 : Double(done) / Double(total) }
+    var isFinished: Bool { total > 0 && remaining == 0 }
+
+    /// - Parameters:
+    ///   - available: IDs still in the library (`BasketService.availableIDs`), or nil while that is loading.
+    ///   - records: decided `AssetRecord`s (any decision other than undecided).
+    init(basket: DayBasket, available: Set<String>?, records: [AssetRecord], now: Date = Date()) {
+        var seen = Set<String>()
+        let ids = basket.assetIDs.filter { seen.insert($0).inserted }
+        let handled = DeckEligibility.handledIDs(in: records, now: now)
+        var decisions: [String: Decision] = [:]
+        var archivedBytes: Int64 = 0
+        for record in records where seen.contains(record.assetID) {
+            decisions[record.assetID] = record.decision
+            if record.decision == .archived { archivedBytes += record.byteSize }
+        }
+        self.archivedBytes = archivedBytes
+
+        total = ids.count
+        remainingIDs = DeckEligibility.eligibleIDs(ids, available: available, handled: handled)
+        var kept = 0, archived = 0, later = 0, removed = 0
+        for id in ids {
+            if let available, !available.contains(id) {
+                removed += 1
+                continue
+            }
+            guard handled.contains(id) else { continue }
+            switch decisions[id] {
+            case .some(.kept): kept += 1
+            case .some(.archived): archived += 1
+            case .some(.later): later += 1
+            default: break
+            }
+        }
+        self.kept = kept
+        self.archived = archived
+        self.later = later
+        self.removed = removed
+    }
+
+    /// "1 photo" / "12 photos".
+    static func photos(_ count: Int) -> String {
+        count == 1 ? "1 photo" : "\(count.formatted()) photos"
     }
 }
