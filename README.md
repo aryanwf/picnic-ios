@@ -70,7 +70,7 @@ All of these run on the device. Vision work happens in a background engine (`Cor
 - **Garden of Memories and achievements** (Me). A procedural night meadow drawn with `Canvas`. Sorted photos make it lusher, finished months and sorting plant flowers, freed gigabytes grow trees, the current streak lights lanterns and unlocked achievements add fireflies. There are 14 achievements (First Bite, Century, Thousand Club, Screenshot Slayer, Gigabyte Gardener, 10 GB Club, Warm Basket, Week of Picnics, Monthly Ritual, Month Master, Season Sweeper, Decade Diver, Basket Regular, Heart Collector) with progress rings and an unlock toast.
 - **Gentle Mode** (Settings → Feel). A calmer app for anyone who finds it overwhelming: cross-fades instead of throws and springs, no card rotation, no confetti, a static background and garden, and a muted swiper glow. It behaves like the system Reduce Motion setting, which Picnic also respects. The swiper has VoiceOver custom actions (Keep, Archive, Maybe later, Favorite, Add to album, Undo, View full screen), and text uses Dynamic Type through `Font.custom(_:size:relativeTo:)`.
 - **Siri and Shortcuts**. Three App Intents with Siri phrases: **Start a Picnic** (opens today's basket, or On This Day as a fallback), **Shuffle My Photos**, and **How Much Space Have I Freed**, which answers without opening the app (space freed, cleanups, what's waiting in the Archive, streak). Deep links also work: `picnic://deck/onThisDay`, `picnic://deck/shuffle`, `picnic://deck/screenshots`, `picnic://deck/month/2021-07`, `picnic://deck/album/<id>`, `picnic://archive`, `picnic://settings` and `picnic://tab/<today|explore|me>`.
-- **In-app self-update** (Settings → Updates). With a read-only GitHub token, Picnic checks the private repo's rolling `latest` release at launch (at most every 6 hours) and shows a banner when a newer build exists. Inside LiveContainer it downloads the IPA, verifies its size and SHA-256, unpacks and validates it, swaps it in for the running bundle with rollback, and hands off to LiveContainer, which re-signs it. Any failure gets a diagnostics screen and fallbacks. See [docs/SELF_UPDATE.md](docs/SELF_UPDATE.md).
+- **In-app self-update** (Settings → Updates). No account or token needed: Picnic checks this public repo's rolling `latest` release at launch (at most every 6 hours) and shows a banner when a newer build exists. Inside LiveContainer it downloads the IPA, verifies its size and SHA-256, unpacks and validates it, swaps it in for the running bundle with rollback, and hands off to LiveContainer, which re-signs it. Any failure gets a diagnostics screen and fallbacks. See [docs/SELF_UPDATE.md](docs/SELF_UPDATE.md).
 
 ## Design system: "Midnight Picnic"
 
@@ -91,7 +91,7 @@ The design system lives in `Picnic/DesignSystem`. Features use these tokens inst
 - Face grouping is opt-in. Names and face data stay on the device.
 - Deleting is always a two-step, system-confirmed action, and deleted items stay in Recently Deleted for 30 days.
 - The network is touched only in these cases:
-  - **Self-update**: requests to `api.github.com` with your token, and the IPA download from GitHub's storage. The token is dropped from the request when GitHub redirects to that storage host. The token is kept in the Keychain on this device only and never appears in logs or diagnostics.
+  - **Self-update**: anonymous downloads of `version.json` and the IPA from this repo's public release links on `github.com` and GitHub's storage host. Nothing identifies you beyond your IP address. If you add the optional token, checks go to `api.github.com` with it instead. The token is only ever sent to `api.github.com`, is dropped when GitHub redirects to storage, is kept in the Keychain on this device only and never appears in logs or diagnostics.
   - **Reverse geocoding** with Apple's `CLGeocoder` for Memory Map trip names and the info sheet's place line. This sends a coordinate to Apple. Results are cached and rate-limited.
   - **iCloud Photos downloads** that iOS performs when you open a full-resolution photo or shrink a video that is only in iCloud. Background analysis never downloads, so iCloud-only photos are skipped.
 
@@ -104,12 +104,12 @@ The design system lives in `Picnic/DesignSystem`. Features use these tokens inst
 
 ## Install
 
-1. Download **`Picnic.ipa`** from the [`latest` release](https://github.com/aryanwf/picnic-ios/releases/tag/latest). The repo is private, so you have to be signed in to GitHub. With the CLI: `gh release download latest -R aryanwf/picnic-ios -p Picnic.ipa`.
+1. Download **`Picnic.ipa`** directly: <https://github.com/aryanwf/picnic-ios/releases/download/latest/Picnic.ipa>. The repo is public, so no GitHub account is needed. The link always points to the newest build of the rolling [`latest` release](https://github.com/aryanwf/picnic-ios/releases/tag/latest). From a terminal: `curl -LO https://github.com/aryanwf/picnic-ios/releases/download/latest/Picnic.ipa`.
 2. Sideload it. The IPA is **unsigned**, so the tool you install it with signs it:
-   - **LiveContainer (recommended)**: open LiveContainer, tap **+**, pick `Picnic.ipa`, then tap Picnic in the list. LiveContainer patches and signs it on the first launch. This is the only setup where the in-app updater can replace the app in place.
+   - **LiveContainer (recommended)**: open LiveContainer, tap **+**, pick `Picnic.ipa` (or paste the direct link above into its install-from-URL option), then tap Picnic in the list. LiveContainer patches and signs it on the first launch. This is the only setup where the in-app updater can replace the app in place.
    - **AltStore / SideStore**: open the IPA with AltStore or SideStore (My Apps → **+**). It signs the app with your Apple ID. Free accounts have to refresh every 7 days. In-app updates can check and download, but you install new builds again through the store.
 3. Grant photo access during onboarding.
-4. Optional: add a GitHub token in **Me → Settings → Updates** to get update notifications (see [docs/SELF_UPDATE.md](docs/SELF_UPDATE.md#1-create-a-github-token)).
+4. That's it: Picnic checks for updates on its own. A GitHub token in **Me → Settings → Updates** is optional and only routes checks through the GitHub API (see [docs/SELF_UPDATE.md](docs/SELF_UPDATE.md#1-optional-create-a-github-token)).
 
 ## Building
 
@@ -153,8 +153,8 @@ Between steps 2 and 4 the release briefly has no manifest or no IPA. The updater
 | `size` | number | IPA size in bytes. |
 | `sha256` | string | Lowercase hex SHA-256 of the IPA. |
 | `bundleID` | string | `"com.aryanwf.picnic"`. |
-| `ipaURL` | string | Browser download URL (needs a signed-in GitHub session). |
-| `ipaAssetAPIURL` | string | REST API URL of the IPA asset (used with the token). |
+| `ipaURL` | string | Public direct download URL of the IPA (no auth). Used by the updater without a token and by the fallbacks. |
+| `ipaAssetAPIURL` | string | REST API URL of the IPA asset (used only with the optional token). |
 | `publishedAt` | string | ISO 8601 UTC timestamp. |
 | `commit` | string | Full commit SHA. |
 
@@ -228,7 +228,7 @@ Conventions:
 - **People is a simple heuristic**, built on generic feature prints of face crops rather than a face-recognition model. Expect split and merged clusters. Use "Not them" and renaming to fix them.
 - **"Maybe later" is always available** as a swipe up. The Gentle Mode footer in Settings suggests it is part of Gentle Mode, but Gentle Mode only changes motion and color.
 - **Not built yet**: Home and Lock Screen widgets, Live Activities, Spotlight indexing and music in Rewind reels.
-- **Self-update works only in LiveContainer**, in its full-screen (non-multitask) mode, and needs a GitHub token because the repo is private. The first launch after an update must be a tap in LiveContainer's list. See [docs/SELF_UPDATE.md](docs/SELF_UPDATE.md).
+- **Self-update works only in LiveContainer**, in its full-screen (non-multitask) mode. It needs no GitHub token. The first launch after an update must be a tap in LiveContainer's list. See [docs/SELF_UPDATE.md](docs/SELF_UPDATE.md).
 - **Sideloading caveats**: AltStore and SideStore free-account signing expires after 7 days. The App Intents phrases rely on the system picking up the app's metadata, which can be unreliable for sideloaded apps.
 - **The data store isn't shared** through an App Group, so there are no extensions or widgets. If SwiftData can't open the on-disk store, Picnic falls back to an in-memory store for that launch (progress isn't saved).
 
