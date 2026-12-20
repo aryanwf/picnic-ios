@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Settings › Updates: version, last check, "Check for updates", the GitHub token (Keychain), auto-check,
-/// LiveContainer status and the update log. Rendered at the top of the Settings `Form`.
+/// Settings › Updates: version, last check, "Check for updates", auto-check, the optional GitHub token
+/// (Keychain), LiveContainer status and the update log. Rendered at the top of the Settings `Form`.
 struct UpdateSettingsSection: View {
     @State private var tokenDraft = ""
     @State private var isEditingToken = false
@@ -16,10 +16,6 @@ struct UpdateSettingsSection: View {
         let updater = UpdateManager.shared
 
         Section {
-            if !updater.hasToken {
-                connectPrompt
-            }
-
             LabeledContent("Current version", value: LocalVersion.display)
             LabeledContent("Last checked", value: updater.lastCheckText)
             statusRow(updater)
@@ -58,7 +54,7 @@ struct UpdateSettingsSection: View {
                     }
                 }
             }
-            .disabled(updater.isChecking || !updater.hasToken || updater.installState.isRunning)
+            .disabled(updater.isChecking || updater.installState.isRunning)
 
             Toggle("Check automatically", isOn: Binding(
                 get: { updater.autoCheckEnabled },
@@ -67,7 +63,7 @@ struct UpdateSettingsSection: View {
         } header: {
             Text("Updates")
         } footer: {
-            Text("Picnic checks the private \(UpdateConfig.repoSlug) release at launch, at most every \(Int(UpdateConfig.autoCheckInterval / 3600)) hours.")
+            Text("Picnic checks the public \(UpdateConfig.repoSlug) release at launch, at most every \(Int(UpdateConfig.autoCheckInterval / 3600)) hours. No GitHub account needed.")
         }
         .sheet(isPresented: $isUpdateSheetPresented, onDismiss: { updater.sheetDidDismiss() }) {
             UpdateSheet()
@@ -76,9 +72,9 @@ struct UpdateSettingsSection: View {
         Section {
             tokenRows(updater)
         } header: {
-            Text("GitHub access")
+            Text("GitHub token (optional)")
         } footer: {
-            Text("Use a fine-grained personal access token with read-only Contents access to \(UpdateConfig.repoSlug) only. It's stored in the Keychain on this iPhone and only sent to api.github.com.")
+            Text("Not needed: the repo is public, so Picnic downloads updates without signing in. A token only routes checks through the GitHub API with a higher rate limit. Use a fine-grained token with read-only access to public repositories. It's stored in the Keychain on this iPhone and only sent to api.github.com. If GitHub rejects it, Picnic falls back to the public download.")
         }
 
         Section {
@@ -104,32 +100,6 @@ struct UpdateSettingsSection: View {
     }
 
     // MARK: Rows
-
-    private var connectPrompt: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            Label("Connect GitHub", systemImage: "person.badge.key.fill")
-                .font(PicnicFont.headline)
-                .foregroundStyle(PicnicColor.lime)
-            Text("Picnic's builds live in a private repo. Add a read-only token to get updates in the app.")
-                .font(PicnicFont.footnote)
-                .foregroundStyle(PicnicColor.textSecondary)
-            HStack(spacing: Spacing.sm) {
-                Button("Add token") {
-                    isEditingToken = true
-                    tokenFieldFocused = true
-                }
-                .buttonStyle(.picnicPrimary(fullWidth: false))
-                if let url = UpdateConfig.tokenCreationURL {
-                    Link("Create one", destination: url)
-                        .font(PicnicFont.subheadline.weight(.semibold))
-                        .foregroundStyle(PicnicColor.textPrimary)
-                        .buttonStyle(.borderless)
-                }
-            }
-            .padding(.top, Spacing.xxs)
-        }
-        .padding(.vertical, Spacing.xs)
-    }
 
     @ViewBuilder
     private func statusRow(_ updater: UpdateManager) -> some View {
@@ -172,6 +142,17 @@ struct UpdateSettingsSection: View {
                 tokenMessage = nil
                 Haptics.warning()
             }
+        } else if !isEditingToken {
+            LabeledContent("Token", value: "None (not needed)")
+            Button("Add a token") {
+                tokenDraft = ""
+                tokenMessage = nil
+                isEditingToken = true
+                tokenFieldFocused = true
+            }
+            if let url = UpdateConfig.tokenCreationURL {
+                Link("Create a token on GitHub", destination: url)
+            }
         } else {
             SecureField("github_pat_…", text: $tokenDraft)
                 .textContentType(.password)
@@ -197,12 +178,10 @@ struct UpdateSettingsSection: View {
                     }
                 }
             }
-            if updater.hasToken {
-                Button("Cancel") {
-                    isEditingToken = false
-                    tokenDraft = ""
-                    tokenFieldFocused = false
-                }
+            Button("Cancel") {
+                isEditingToken = false
+                tokenDraft = ""
+                tokenFieldFocused = false
             }
         }
         if let tokenMessage {
@@ -244,7 +223,6 @@ struct UpdateSettingsSection: View {
         switch status {
         case .idle: return "clock"
         case .checking: return "arrow.triangle.2.circlepath"
-        case .needsToken: return "person.badge.key"
         case .upToDate: return "checkmark.circle.fill"
         case .available: return "arrow.down.circle.fill"
         case .failed: return "exclamationmark.triangle.fill"

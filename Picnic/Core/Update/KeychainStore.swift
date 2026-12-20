@@ -54,7 +54,8 @@ enum KeychainStore {
     }
 }
 
-/// The GitHub token (fine-grained PAT, read-only Contents on the Picnic repo), kept in the Keychain.
+/// The optional GitHub token (fine-grained PAT, read-only), kept in the Keychain. Updates work without it;
+/// it only raises the API rate limit.
 enum GitHubTokenStore {
     static func load() -> String? {
         guard let raw = KeychainStore.string(service: UpdateConfig.Keychain.service, account: UpdateConfig.Keychain.account) else {
