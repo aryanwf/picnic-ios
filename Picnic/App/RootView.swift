@@ -57,6 +57,7 @@ struct RootView: View {
                 photos.refreshAuthorization()
             }
         }
+        .smartAnalysisDriver()
     }
 }
 
