@@ -6,7 +6,6 @@ import SwiftUI
 struct MeView: View {
     @Environment(AppState.self) private var appState
     @Environment(PhotoLibraryService.self) private var photos
-    @Environment(\.modelContext) private var modelContext
 
     @Query(filter: #Predicate<AssetRecord> { $0.decisionRaw != "undecided" || $0.isFavorite }) private var records: [AssetRecord]
     @Query private var sessions: [SortSession]
@@ -75,7 +74,6 @@ struct MeView: View {
                 }
             }
             .task(id: refreshKey) {
-                modelContext.syncStreak(with: stats)
                 let decided = Set(records.filter { $0.decision != .undecided }.map(\.assetID))
                 await progress.refresh(photos: photos, decided: decided)
             }
@@ -88,7 +86,8 @@ struct MeView: View {
             Spacer()
             BigNumberHeader(value: ByteFormatter.string(stats.bytesFreed), label: "Freed", size: 44, alignment: .center, accent: PicnicColor.lime)
             Spacer()
-            BigNumberHeader(value: "\(stats.currentStreak)", label: "Streak", size: 44, alignment: .trailing)
+            BigNumberHeader(value: "\(stats.todaySorted)", label: "Today", size: 44, alignment: .trailing)
+                .accessibilityLabel("\(stats.todaySorted) photos sorted today")
         }
     }
 
