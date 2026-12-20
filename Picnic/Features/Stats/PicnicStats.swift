@@ -43,7 +43,11 @@ struct PicnicStats: Equatable {
         return total == 0 ? 0 : Double(keptCount) / Double(total)
     }
 
-    var isActiveToday: Bool { todaySorted > 0 }
+    /// Sorting sessions started today.
+    var todaySessions = 0
+
+    /// Today counts toward the streak (something sorted, or a session with sorting).
+    var isActiveToday: Bool { todaySorted > 0 || todaySessions > 0 }
 
     /// The last `days` days (oldest first), including days with nothing sorted.
     func dailySeries(days: Int, now: Date = Date(), calendar: Calendar = .current) -> [DayCount] {
@@ -122,6 +126,7 @@ struct PicnicStats: Equatable {
 
         stats.completedBaskets = baskets.filter { $0.completed && $0.day >= calendar.startOfDay(for: since) }.count
         stats.todaySorted = stats.sortedPerDay[today] ?? 0
+        stats.todaySessions = stats.sessionsPerDay[today] ?? 0
         stats.yearsTouched = years.count
         stats.fullySortedMonths = fullySortedMonths
         stats.unlockedAchievements = unlockedAchievements
@@ -135,7 +140,12 @@ struct PicnicStats: Equatable {
 
     /// Fetches everything it needs from `context`.
     @MainActor
-    static func load(from context: ModelContext, fullySortedMonths: Int = 0) -> PicnicStats {
+    static func load(
+        from context: ModelContext,
+        fullySortedMonths: Int = 0,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> PicnicStats {
         let undecided = Decision.undecided.rawValue
         let records = (try? context.fetch(FetchDescriptor<AssetRecord>(
             predicate: #Predicate<AssetRecord> { $0.decisionRaw != undecided || $0.isFavorite }
@@ -150,7 +160,9 @@ struct PicnicStats: Equatable {
             cleanups: cleanups,
             baskets: baskets,
             unlockedAchievements: achievements.filter { $0.unlockedAt != nil }.count,
-            fullySortedMonths: fullySortedMonths
+            fullySortedMonths: fullySortedMonths,
+            now: now,
+            calendar: calendar
         )
     }
 
@@ -185,11 +197,14 @@ struct PicnicStats: Equatable {
 }
 
 extension ModelContext {
-    /// Raises `UserPrefs.longestStreak` to the derived longest run. The current streak itself is
-    /// bumped by the session summary (`SessionStreak`), so it is left alone here.
+    /// Mirrors the streak derived by `PicnicStats` (the single source of truth) into `UserPrefs`,
+    /// so anything reading the cached values (intents, widgets) agrees with Today, Me and the summary.
     func syncStreak(with stats: PicnicStats) {
         let prefs = userPrefs()
-        if prefs.longestStreak < stats.longestStreak {
+        if prefs.streakCount != stats.currentStreak {
+            prefs.streakCount = stats.currentStreak
+        }
+        if prefs.longestStreak != stats.longestStreak {
             prefs.longestStreak = stats.longestStreak
         }
     }

@@ -292,6 +292,8 @@ final class SwiperModel {
         if let context {
             syncSession()
             session?.endedAt = Date()
+            // The streak is derived from saved decisions and sessions, so persist them first.
+            save()
             if sortedCount > 0 {
                 let result = SessionStreak.bump(in: context)
                 streak = result.count
