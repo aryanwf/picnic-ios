@@ -121,15 +121,24 @@ enum VideoShrinkService {
     }
 
     /// Saves the video as a new asset with the original's date, location and favorite flag.
-    static func saveCopy(at url: URL, like original: PHAsset) async throws {
+    /// Returns the new asset's `localIdentifier` (nil if Photos didn't report one).
+    static func saveCopy(at url: URL, like original: PHAsset) async throws -> String? {
         let date = original.creationDate
         let location = original.location
         let favorite = original.isFavorite
+        let created = CreatedIdentifier()
         try await PHPhotoLibrary.shared().performChanges {
             guard let request = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url) else { return }
             request.creationDate = date
             request.location = location
             request.isFavorite = favorite
+            created.value = request.placeholderForCreatedAsset?.localIdentifier
         }
+        return created.value
     }
+}
+
+/// Carries the placeholder ID out of the `performChanges` block, which runs on Photos' own queue.
+private final class CreatedIdentifier: @unchecked Sendable {
+    var value: String?
 }
