@@ -19,6 +19,8 @@ struct SwipeCardView: View {
     /// Set on the top card to show the size pill above the date. A nil size shows the placeholder.
     var showsSize: Bool = false
     var size: AssetSize? = nil
+    /// A smaller copy saved by Video Shrink.
+    var isShrunkCopy: Bool = false
 
     @Environment(\.displayScale) private var displayScale
 
@@ -159,6 +161,10 @@ struct SwipeCardView: View {
             }
             if asset.isVideo {
                 badge(systemImage: "play.fill", text: Self.durationString(asset.duration), tint: .white)
+                if isShrunkCopy {
+                    badge(systemImage: "arrow.down.right.and.arrow.up.left", text: "SHRUNK", tint: .white)
+                        .accessibilityLabel("Shrunk copy")
+                }
             } else if asset.isLivePhoto {
                 badge(systemImage: "livephoto", text: "LIVE", tint: .white)
             }

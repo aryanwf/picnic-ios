@@ -10,7 +10,10 @@ struct ShrinkVideoItem: Identifiable, Hashable, Sendable {
     let pixelWidth: Int
     let pixelHeight: Int
     let date: Date?
+    /// The file came from Video Shrink (see `ShrunkCopy.filePrefix`).
+    let hasShrinkFilename: Bool
 
+    /// Reads the asset's resources, so call it off the main thread.
     init(asset: PHAsset) {
         id = asset.localIdentifier
         bytes = PhotoLibraryService.byteSize(of: asset)
@@ -18,6 +21,7 @@ struct ShrinkVideoItem: Identifiable, Hashable, Sendable {
         pixelWidth = asset.pixelWidth
         pixelHeight = asset.pixelHeight
         date = asset.creationDate
+        hasShrinkFilename = ShrunkCopy.hasShrinkFilename(PHAssetResource.assetResources(for: asset))
     }
 
     var shortSide: Int { min(pixelWidth, pixelHeight) }

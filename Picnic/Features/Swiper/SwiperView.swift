@@ -273,7 +273,8 @@ struct SwiperView: View {
             autoplay: isTop && autoplayMode != .off ? autoplay : nil,
             reduceMotion: reduceMotion,
             showsSize: isTop && showFileSizes,
-            size: AssetSizeProvider.shared.size(for: asset.localIdentifier)
+            size: AssetSizeProvider.shared.size(for: asset.localIdentifier),
+            isShrunkCopy: model.isShrunkCopy(asset)
         )
         .frame(width: size.width, height: size.height)
 
