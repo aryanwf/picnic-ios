@@ -90,8 +90,8 @@ The third section shows the **LiveContainer** status: *Detected* (green), *Multi
 2. It compares versions: the remote semantic version is compared with the running one first (`1.2` equals `1.2.0`, and a pre-release sorts before its release), then the build number. Newer means **update available**.
 
 **What you see:**
-- A floating **Update available** banner shows the version and the first line of the notes. Tap it to open the update sheet. Tap × or swipe it up to hide it for that build only. A later build shows it again.
-- The update sheet shows the version, build, your current version, size, publish date, short commit and "What's new" (one commit subject per line). It also shows a notice up front if you're in a multitask window or not in LiveContainer, then the **Update now** and **Not now** buttons.
+- A floating **Update available** banner shows the version and the first item of the notes. Tap it to open the update sheet. Tap × or swipe it up to hide it for that build only. A later build shows it again.
+- The update sheet shows the version, build, your current version, size, publish date, short commit and "What's new": the release notes grouped under their ✨ Features / 🐛 Fixes / ⚡ Performance / Other headings, each item rendered as inline markdown (bold scope, code, links). Notes without headings show as one list. The version itself is computed by CI from the conventional commits (see [Building](../README.md#building)). It also shows a notice up front if you're in a multitask window or not in LiveContainer, then the **Update now** and **Not now** buttons.
 - The last manifest is cached in `UserDefaults`, so the banner survives a relaunch without a network.
 
 ## 4. The update pipeline

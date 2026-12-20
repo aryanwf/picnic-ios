@@ -123,10 +123,19 @@ The app is built **only in CI** (`.github/workflows/build.yml` on `macos-latest`
 
 **Versioning:**
 
-- The marketing version (`CFBundleShortVersionString`) comes from the [`VERSION`](VERSION) file (currently `1.0.0`). Bump it in a commit to change it.
+- The marketing version (`CFBundleShortVersionString`, what LiveContainer shows) is **computed automatically from the [conventional commits](https://www.conventionalcommits.org/)** by [`scripts/next-version.py`](scripts/next-version.py). It starts from the highest `vX.Y.Z` tag reachable from the commit and looks at the commits since then:
+  - a breaking change (`feat!:`, `fix(scope)!:` or a `BREAKING CHANGE:` footer) bumps the **major** version (`1.4.2` → `2.0.0`),
+  - otherwise any `feat` bumps the **minor** version (`1.4.2` → `1.5.0`),
+  - otherwise (`fix`, `perf`, `refactor`, `docs`, `ci`, anything) it bumps the **patch** version (`1.4.2` → `1.4.3`).
+  
+  A push therefore bumps the version once, however many commits it contains. Don't bump anything by hand. To force a version, push an annotated `vX.Y.Z` tag on a `main` commit and the next push counts from it.
+- **Baseline:** `v1.0.0` was tagged on `b0725b7`, the commit that published build 30 (the last build before automatic versioning), so versioning starts there instead of counting the whole history. The [`VERSION`](VERSION) file is only a fallback for a clone with no `v*` tags (the version is then used as is). It isn't bumped anymore.
 - The build number (`CFBundleVersion`) is the GitHub Actions **run number**, so every run gets a higher build.
-- Both are passed to `xcodebuild` as `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, overriding the placeholder values in `project.yml`.
-- The updater compares the semantic version first and then the build number.
+- Both are passed to `xcodebuild` as `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, overriding the placeholder values in `project.yml`. CI fails the build if the built `Info.plist` doesn't carry them.
+- Re-running a `main` run whose commit is already tagged reuses that tag's version.
+- The updater compares the semantic version first and then the build number, so `1.1.0 (31)` is newer than `1.0.0 (30)`.
+
+Run `python3 scripts/next-version.py --notes notes.md` locally to see the next version and its notes.
 
 If you do have a Mac, the same steps work locally: `brew install xcodegen && xcodegen && open Picnic.xcodeproj`.
 
@@ -134,13 +143,22 @@ If you do have a Mac, the same steps work locally: `brew install xcodegen && xco
 
 The workflow runs on pushes to `main`, on pull requests against `main` and on manual dispatch. Every run builds the IPA and uploads it as a workflow artifact named `Picnic-<version>-<build>`. On failure the build log is uploaded instead.
 
-**PR builds never publish.** Only a push to `main` updates the release:
+**PR builds never publish.** They compute the version that merging would produce and show it, with the notes, in the run summary ("Would publish Picnic X.Y.Z (n)"). Only a push to `main` tags and publishes. Pushes to `main` share one concurrency group (`publish-main`) and run one at a time, so two pushes never get the same version. CI only pushes tags, never commits.
+
+After a successful build on `main`:
+
+1. The annotated tag **`vX.Y.Z`** is pushed on the commit.
+2. A permanent **`vX.Y.Z` release** is created with `Picnic-X.Y.Z.ipa` and the grouped notes. It's never marked as GitHub's latest release.
+
+Then the rolling `latest` release is updated as before:
 
 1. The `latest` tag is force-moved to the pushed commit. The **rolling `latest` release** is created if it doesn't exist.
 2. The old release assets are deleted.
 3. **`Picnic.ipa` is uploaded first.**
 4. The workflow reads the new asset's API URL, size and SHA-256, and only then **uploads `version.json`**. So a manifest never points at an IPA that isn't there yet.
-5. The release title becomes `Picnic <version> (<build>)`, and the notes list the commit and the last 10 commit subjects.
+5. The release title becomes `Picnic <version> (<build>)`, and its notes are the grouped changelog.
+
+**Release notes** come from the commits since the previous `v*` tag, grouped into `### ✨ Features` (`feat`), `### 🐛 Fixes` (`fix`), `### ⚡ Performance` (`perf`) and `### Other` (`refactor`, `build`, non-conventional subjects, ...). `ci`, `chore` and `docs` commits are left out unless they're breaking. Each item reads `- **scope:** description`. There is no `CHANGELOG.md`: the [releases page](https://github.com/aryanwf/picnic-ios/releases) is the changelog.
 
 Between steps 2 and 4 the release briefly has no manifest or no IPA. The updater reports that as "Release is still publishing" and asks you to try again in a minute.
 
@@ -148,10 +166,10 @@ Between steps 2 and 4 the release briefly has no manifest or no IPA. The updater
 
 | Key | Type | Meaning |
 |---|---|---|
-| `version` | string | Marketing version from `VERSION`, e.g. `"1.0.0"`. |
+| `version` | string | Semantic version computed from the commits, e.g. `"1.1.0"`. |
 | `build` | number | Run number, e.g. `19`. |
 | `versionString` | string | `"1.0.0 (19)"`, shown in the app. |
-| `notes` | string | The last 10 commit subjects, one per line. |
+| `notes` | string | The grouped changelog as markdown (`### ✨ Features\n- **scope:** ...`). |
 | `size` | number | IPA size in bytes. |
 | `sha256` | string | Lowercase hex SHA-256 of the IPA. |
 | `bundleID` | string | `"com.aryanwf.picnic"`. |
@@ -162,10 +180,10 @@ Between steps 2 and 4 the release briefly has no manifest or no IPA. The updater
 
 ```json
 {
-  "version": "1.0.0",
-  "build": 19,
-  "versionString": "1.0.0 (19)",
-  "notes": "fix(memory-map): apply annotationTitles to annotations and drop map controls\nfeat(intents): Start a Picnic, Shuffle and Space freed App Intents",
+  "version": "1.1.0",
+  "build": 31,
+  "versionString": "1.1.0 (31)",
+  "notes": "### ✨ Features\n- **update:** render grouped release notes as markdown",
   "size": 3126669,
   "sha256": "1a80c134630ec1b7b176d46abf7f3830b32eaa09c26403a8a04d05263ca084f0",
   "bundleID": "com.aryanwf.picnic",
@@ -183,7 +201,8 @@ The app requires `version`, `build`, `size` and `sha256`. It also accepts `build
 ```
 .
 ├── .github/workflows/build.yml   CI: XcodeGen, unsigned build, IPA, rolling "latest" release
-├── VERSION                       marketing version (build number = CI run number)
+├── VERSION                       baseline version, used only when there are no v* tags
+├── scripts/next-version.py       next semantic version + grouped notes from conventional commits
 ├── project.yml                   XcodeGen spec (the .xcodeproj is generated, not committed)
 ├── docs/
 │   └── SELF_UPDATE.md            how the in-app updater works
