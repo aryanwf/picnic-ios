@@ -1,40 +1,239 @@
 # Picnic (iOS)
 
-A native SwiftUI remake of [picnic.photos](https://picnic.photos): swipe to sort your photo library and free up space. Everything stays on device. There are no ads, no swipe caps and no tracking.
+**Sort your life out, one swipe at a time.**
 
-- iOS 17+, SwiftUI, SwiftData, PhotoKit. No third-party dependencies.
-- The Xcode project is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen) from `project.yml`. The `.xcodeproj` is not checked in.
+Picnic is a native SwiftUI remake of [picnic.photos](https://picnic.photos). It turns cleaning up your camera roll into a quick daily game: swipe right to keep a photo, swipe left to archive it, and empty the Archive when you're ready to free the space. Everything happens on your iPhone. There are no ads, no swipe caps, no paywall and no tracking, and features the original sells as "Super Picnic" (albums, Compare, unlimited swipes) are free.
 
-## Build
+The remake keeps the original's look (near-black, acid lime, violet glows, an editorial serif) and adds a set of on-device smart features: auto-built cleanup decks, a Best Shot picker, search by what's in a photo, face grouping, a trip map, shareable cards, slideshow reels, video shrinking, a growing garden with achievements, Siri shortcuts and an in-app updater for LiveContainer.
 
-```sh
-brew install xcodegen
-xcodegen
-open Picnic.xcodeproj
+- iOS 17+, iPhone only, portrait. SwiftUI, SwiftData, PhotoKit, Vision, AVFoundation, MapKit, App Intents.
+- No third-party dependencies.
+- Bundle ID `com.aryanwf.picnic`, URL scheme `picnic://`.
+
+## Contents
+
+- [Features](#features)
+  - [From the original](#from-the-original)
+  - [New in this remake](#new-in-this-remake)
+- [Design system: "Midnight Picnic"](#design-system-midnight-picnic)
+- [Privacy](#privacy)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Building](#building)
+- [CI and releases](#ci-and-releases)
+- [Project structure](#project-structure)
+- [Known limitations](#known-limitations)
+- [Fonts and licenses](#fonts-and-licenses)
+
+## Features
+
+The app has three tabs: **Today** (the daily basket, streak, goal ring, On This Day and quick decks), **Explore** (Smart Stacks, Search, Memory Map, People, months and albums) and **Me** (Garden, stats, achievements, creative tools and Settings). Any deck opens in the full-screen swiper.
+
+### From the original
+
+| Feature | How it works here |
+|---|---|
+| **Swipe to sort** | Full-screen cards with drag rotation, KEEP / ARCHIVE / LATER stamps and an edge glow that grows with the drag. Right keeps, left archives, up means "Maybe later". A glass action dock mirrors the gestures. Videos and Live Photos are swipeable too. |
+| **Archive and one-tap cleanup** | Left swipes collect in the Archive (a sheet from the Today toolbar). Restore single items or a multi-selection, or tap **Empty Archive**. Deletion goes through the system PhotoKit confirmation, so items land in Recently Deleted for 30 days. The Archive is stored in SwiftData and survives app kills. |
+| **Undo** | Multi-level undo for swipes and favorite toggles. Nothing is deleted until you empty the Archive and confirm. |
+| **Favorite sync** | Double-tap a card for a heart burst. The favorite flag is written to Apple Photos. |
+| **Sort into albums** | Long-press a card (or use the dock) to add it to an existing or new Photos album. |
+| **Compare** | Similar shots side by side, four per page, with pinch-zoom and pan synced across tiles. Tap the ones to keep and the rest go to the Archive. Opened from Best Shot. |
+| **Sources** | Shuffle (random memories), On This Day, months with a "% sorted" ring (grouped by year on Explore), Screenshots, and Photos albums and smart albums. |
+| **Storage saved and session summary** | A running "Freed" total, plus an end-of-session screen with kept / archived / favorited counts, bytes ready to free, the streak bump and confetti. |
+| **Streaks** | Days in a row with at least one sorted photo, shown on Today, Me, Stats and a GitHub-style heatmap. |
+| **Daily reminder** | A daily goal (10, 25, 50 or 100 photos) and an optional notification at a time you pick. |
+| **Onboarding "years in photos"** | Welcome, privacy promise, photo access (with a limited-access path), an animated per-year reveal of your library, then the daily ritual setup. |
+
+What's deliberately gone: swipe caps, ads, subscriptions and tracking.
+
+### New in this remake
+
+All of these run on the device. Vision work happens in a background engine (`Core/Analysis/AnalysisEngine.swift`) that walks the library newest first while the app is open, slows down in Low Power Mode or when the phone gets warm, resumes where it stopped, and can be turned off in Settings → Smart Stacks.
+
+- **Smart Stacks** (Explore). Seven ready-made cleanup decks, each with a count and an estimated saving:
+  - **Near-duplicates**: Vision feature prints compared in time order. Shots up to 5 minutes apart join a group when their distance is ≤ 0.42 (≤ 0.55 for bursts within 8 s).
+  - **Blurry**: Laplacian variance under 60 on a 512 px grayscale thumbnail.
+  - **Old screenshots**: screenshots older than 30 days.
+  - **Receipts & documents**: OCR text density plus document-like Vision labels.
+  - **Pocket shots**: average luminance under 0.09 or grayscale contrast under 7.
+  - **Giant videos**: videos of 150 MB or more, largest first.
+  - **Live Photo bursts**: burst photos and runs of three or more Live Photos taken within 4 s of each other.
+- **Best Shot**. Every near-duplicate group opens a ranked view. The score combines sharpness (weight 0.5), the best face capture quality when there are faces (0.3) and Vision's aesthetics score on iOS 18+ (0.35), normalized over whichever signals exist. The top shot gets a crown. **Keep best, archive N** (button or swipe up on the photo) keeps your pick and archives the rest. You can pick another shot, open Compare, or mark the group "Not look-alikes".
+- **Search ("Swipe by vibe")**. Type "dog", "beach 2021", "snow december", "receipt" or "screenshots 2020". The query is matched against Vision classification labels (with a small synonym table), OCR text and capture dates, and the results become a deck ("Sort these"). Suggested chips come from labels that actually occur in your library.
+- **People** (opt-in, off by default). Faces are detected, cropped and given their own feature prints, then grouped with a simple leader-clustering pass. A cluster becomes a person once it has three or more faces. Name someone once, sort their photos as a deck, and long-press a photo to remove it ("Not them") so it isn't regrouped.
+- **Memory Map**. Located photos clustered into pins on a MapKit map. Pins turn lime once their photos are sorted. Home is the most common ~11 km grid cell (night-time photos preferred). A **trip** is a run of at least six photos taken more than 80 km from home, with no gap over 48 hours. Trips get place names through reverse geocoding ("Lisbon, May 2023"), and each trip page offers **Swipe this trip**, a Rewind and a Keepsake.
+- **Picnic Basket**. A fixed daily deck of about 20 undecided photos: some from On This Day, a few old screenshots, a chunk of one random month and random memories to fill. The same day always gives the same mix. It's the hero card on Today, and finishing baskets counts toward an achievement.
+- **Keepsake cards**. Polaroid (1 photo), Collage (4), Film strip (4) and Year in photos (9) templates, an optional instant-film look (`CIPhotoEffectInstant` plus vignette) and a caption. Rendered at 1080 px wide with `ImageRenderer`, then shared with `ShareLink` or saved to Photos.
+- **Rewind**. A 9:16 1080×1920 slideshow of up to 20 photos (a trip, the photos you kept this month or your favorites), 1.5 s each with Ken Burns pans and 0.3 s cross-fades, plus an optional serif title card. It's written frame by frame with `AVAssetWriter` (H.264, 30 fps, no audio), then shared or saved to Photos.
+- **Video Shrink**. Lists every video by size, largest first, with an estimated saving. Re-encode with *1080p HEVC*, *720p* (H.264, because AVFoundation has no HEVC 720p preset) or *Original size HEVC*, and optionally trim with a two-thumb slider. The smaller copy is saved as a new asset with the original's date, location and favorite flag. You can then move the original to the Archive.
+- **Garden of Memories and achievements** (Me). A procedural night meadow drawn with `Canvas`. Sorted photos make it lusher, finished months and sorting plant flowers, freed gigabytes grow trees, the current streak lights lanterns and unlocked achievements add fireflies. There are 14 achievements (First Bite, Century, Thousand Club, Screenshot Slayer, Gigabyte Gardener, 10 GB Club, Warm Basket, Week of Picnics, Monthly Ritual, Month Master, Season Sweeper, Decade Diver, Basket Regular, Heart Collector) with progress rings and an unlock toast.
+- **Gentle Mode** (Settings → Feel). A calmer app for anyone who finds it overwhelming: cross-fades instead of throws and springs, no card rotation, no confetti, a static background and garden, and a muted swiper glow. It behaves like the system Reduce Motion setting, which Picnic also respects. The swiper has VoiceOver custom actions (Keep, Archive, Maybe later, Favorite, Add to album, Undo, View full screen), and text uses Dynamic Type through `Font.custom(_:size:relativeTo:)`.
+- **Siri and Shortcuts**. Three App Intents with Siri phrases: **Start a Picnic** (opens today's basket, or On This Day as a fallback), **Shuffle My Photos**, and **How Much Space Have I Freed**, which answers without opening the app (space freed, cleanups, what's waiting in the Archive, streak). Deep links also work: `picnic://deck/onThisDay`, `picnic://deck/shuffle`, `picnic://deck/screenshots`, `picnic://deck/month/2021-07`, `picnic://deck/album/<id>`, `picnic://archive`, `picnic://settings` and `picnic://tab/<today|explore|me>`.
+- **In-app self-update** (Settings → Updates). With a read-only GitHub token, Picnic checks the private repo's rolling `latest` release at launch (at most every 6 hours) and shows a banner when a newer build exists. Inside LiveContainer it downloads the IPA, verifies its size and SHA-256, unpacks and validates it, swaps it in for the running bundle with rollback, and hands off to LiveContainer, which re-signs it. Any failure gets a diagnostics screen and fallbacks. See [docs/SELF_UPDATE.md](docs/SELF_UPDATE.md).
+
+## Design system: "Midnight Picnic"
+
+The design system lives in `Picnic/DesignSystem`. Features use these tokens instead of raw values.
+
+- **Colors** (`PicnicColor`): dark-first, with light variants. Background `#0A0A0A` / `#FCFCF8`, surface `#16151A`, white hairlines and glass at 8–10%. Accents: **lime `#DAFF1D`** for the brand and CTAs, keep `#44FD4D`, archive `#F6677E`, favorite `#F7B4D4` and album `#AF78F5`. Glows: violet `#7438FF`, deep aubergine `#10002E` / `#200849` and orchid `#E89EFA`. Appearance can be Dark (default), Light or Auto.
+- **Type** (`PicnicFont`): Instrument Serif (regular and italic) for big display moments and numbers like "3.2 GB", and Instrument Sans for UI. Both scale with Dynamic Type. Counters use monospaced digits and numeric-text transitions. The wordmark is lowercase "picnic" in Instrument Sans SemiBold.
+- **Surfaces**: glass cards and capsules (`GlassCard`, `.glassCard()`, `.glassCapsule()`) over `.ultraThinMaterial`. `PicnicBackground` draws a slowly drifting `MeshGradient` on iOS 18 and radial blobs on iOS 17. In the swiper it is tinted by the current photo's average color (`CIAreaAverage`).
+- **Metrics**: spacing 4/8/12/16/24/32/48 pt with a 20 pt screen margin. Radii 12/20/24 pt, and 28 pt for photo cards.
+- **Motion** (`Motion`): "springy, tactile, celebratory, never slow". Card spring response 0.35 / damping 0.72, ±12° card rotation, and the next card scales from 0.94. `withPicnicAnimation`, `.picnicAnimation`, `.picnicTransition` and `ReduceMotionReader` fall back to a 0.2 s fade when Reduce Motion or Gentle Mode is on.
+- **Haptics** (`Haptics`): a light tick at the swipe threshold, success on commit, selection on undo. All of it can be switched off in Settings.
+- **Components**: primary (lime) and secondary buttons, icon and chip buttons, `BigNumberHeader`, `ProgressRing`, `SectionHeader` and `Wordmark`.
+
+## Privacy
+
+- **Your photos never leave the iPhone.** Sorting, Vision analysis (labels, OCR, blur, faces, feature prints), clustering, search, rendering and video encoding all run locally. Results are stored in Picnic's SwiftData store and `UserDefaults` in its own container.
+- There are no analytics, ads, trackers, accounts or servers of our own.
+- Face grouping is opt-in. Names and face data stay on the device.
+- Deleting is always a two-step, system-confirmed action, and deleted items stay in Recently Deleted for 30 days.
+- The network is touched only in these cases:
+  - **Self-update**: requests to `api.github.com` with your token, and the IPA download from GitHub's storage. The token is dropped from the request when GitHub redirects to that storage host. The token is kept in the Keychain on this device only and never appears in logs or diagnostics.
+  - **Reverse geocoding** with Apple's `CLGeocoder` for Memory Map trip names and the info sheet's place line. This sends a coordinate to Apple. Results are cached and rate-limited.
+  - **iCloud Photos downloads** that iOS performs when you open a full-resolution photo or shrink a video that is only in iCloud. Background analysis never downloads, so iCloud-only photos are skipped.
+
+## Requirements
+
+- An iPhone on **iOS 17.0 or later**. A few extras need iOS 18 (aesthetics scores in Best Shot, the mesh-gradient background). On iOS 17 they quietly fall back.
+- Full photo library access is recommended. Limited access works, but only on the photos you picked.
+- To install: a sideloading tool (LiveContainer, AltStore or SideStore). In-app updates need **LiveContainer**.
+- To build: GitHub Actions on a macOS runner. No local Mac setup is required (see [Building](#building)).
+
+## Install
+
+1. Download **`Picnic.ipa`** from the [`latest` release](https://github.com/aryanwf/picnic-ios/releases/tag/latest). The repo is private, so you have to be signed in to GitHub. With the CLI: `gh release download latest -R aryanwf/picnic-ios -p Picnic.ipa`.
+2. Sideload it. The IPA is **unsigned**, so the tool you install it with signs it:
+   - **LiveContainer (recommended)**: open LiveContainer, tap **+**, pick `Picnic.ipa`, then tap Picnic in the list. LiveContainer patches and signs it on the first launch. This is the only setup where the in-app updater can replace the app in place.
+   - **AltStore / SideStore**: open the IPA with AltStore or SideStore (My Apps → **+**). It signs the app with your Apple ID. Free accounts have to refresh every 7 days. In-app updates can check and download, but you install new builds again through the store.
+3. Grant photo access during onboarding.
+4. Optional: add a GitHub token in **Me → Settings → Updates** to get update notifications (see [docs/SELF_UPDATE.md](docs/SELF_UPDATE.md#1-create-a-github-token)).
+
+## Building
+
+The app is built **only in CI** (`.github/workflows/build.yml` on `macos-latest`). There is no checked-in Xcode project and no local build step is assumed.
+
+1. **XcodeGen** generates `Picnic.xcodeproj` from [`project.yml`](project.yml). It defines one iOS application target, `Picnic`, with deployment target 17.0, iPhone only, Swift 5 with minimal strict concurrency, `Picnic/Resources/Info.plist`, and the `AppIcon` and `AccentColor` assets. The `.xcodeproj` is in `.gitignore`.
+2. **Unsigned `xcodebuild`**: `xcodebuild build -scheme Picnic -configuration Release -destination 'generic/platform=iOS'` with `CODE_SIGNING_ALLOWED=NO`, `CODE_SIGNING_REQUIRED=NO` and `CODE_SIGN_IDENTITY=""`. No certificates or provisioning profiles are involved. Signing is left to the sideloading tool.
+3. **Packaging**: `Picnic.app` from `Release-iphoneos` is copied into `Payload/` and zipped as `Picnic.ipa`. CI prints the bundle's version, build and bundle ID as a sanity check.
+
+**Versioning:**
+
+- The marketing version (`CFBundleShortVersionString`) comes from the [`VERSION`](VERSION) file (currently `1.0.0`). Bump it in a commit to change it.
+- The build number (`CFBundleVersion`) is the GitHub Actions **run number**, so every run gets a higher build.
+- Both are passed to `xcodebuild` as `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, overriding the placeholder values in `project.yml`.
+- The updater compares the semantic version first and then the build number.
+
+If you do have a Mac, the same steps work locally: `brew install xcodegen && xcodegen && open Picnic.xcodeproj`.
+
+## CI and releases
+
+The workflow runs on pushes to `main`, on pull requests against `main` and on manual dispatch. Every run builds the IPA and uploads it as a workflow artifact named `Picnic-<version>-<build>`. On failure the build log is uploaded instead.
+
+**PR builds never publish.** Only a push to `main` updates the release:
+
+1. The `latest` tag is force-moved to the pushed commit. The **rolling `latest` release** is created if it doesn't exist.
+2. The old release assets are deleted.
+3. **`Picnic.ipa` is uploaded first.**
+4. The workflow reads the new asset's API URL, size and SHA-256, and only then **uploads `version.json`**. So a manifest never points at an IPA that isn't there yet.
+5. The release title becomes `Picnic <version> (<build>)`, and the notes list the commit and the last 10 commit subjects.
+
+Between steps 2 and 4 the release briefly has no manifest or no IPA. The updater reports that as "Release is still publishing" and asks you to try again in a minute.
+
+`version.json` schema:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `version` | string | Marketing version from `VERSION`, e.g. `"1.0.0"`. |
+| `build` | number | Run number, e.g. `19`. |
+| `versionString` | string | `"1.0.0 (19)"`, shown in the app. |
+| `notes` | string | The last 10 commit subjects, one per line. |
+| `size` | number | IPA size in bytes. |
+| `sha256` | string | Lowercase hex SHA-256 of the IPA. |
+| `bundleID` | string | `"com.aryanwf.picnic"`. |
+| `ipaURL` | string | Browser download URL (needs a signed-in GitHub session). |
+| `ipaAssetAPIURL` | string | REST API URL of the IPA asset (used with the token). |
+| `publishedAt` | string | ISO 8601 UTC timestamp. |
+| `commit` | string | Full commit SHA. |
+
+```json
+{
+  "version": "1.0.0",
+  "build": 19,
+  "versionString": "1.0.0 (19)",
+  "notes": "fix(memory-map): apply annotationTitles to annotations and drop map controls\nfeat(intents): Start a Picnic, Shuffle and Space freed App Intents",
+  "size": 3126669,
+  "sha256": "1a80c134630ec1b7b176d46abf7f3830b32eaa09c26403a8a04d05263ca084f0",
+  "bundleID": "com.aryanwf.picnic",
+  "ipaURL": "https://github.com/aryanwf/picnic-ios/releases/download/latest/Picnic.ipa",
+  "ipaAssetAPIURL": "https://api.github.com/repos/aryanwf/picnic-ios/releases/assets/911729016",
+  "publishedAt": "2026-12-20T17:20:56Z",
+  "commit": "48ba693a3e409688b572e5f6bab4744648c4579a"
+}
 ```
 
-CI (`.github/workflows/build.yml`) builds an unsigned `Picnic.ipa` on every push to `main` and publishes it to the rolling [`latest`](../../releases/tag/latest) release, together with a `version.json` manifest. The marketing version comes from `VERSION`. The build number is the CI run number.
+The app requires `version`, `build`, `size` and `sha256`. It also accepts `build` and `size` as strings. The other keys are optional.
 
-## Layout
+## Project structure
 
 ```
-Picnic/
-  App/            entry point, AppState, root view, tab shell
-  DesignSystem/   "Midnight Picnic" tokens, fonts, components, motion, haptics
-  Core/
-    Photos/       PhotoLibraryService (PhotoKit), DeckSource, YearMonth
-    Models/       SwiftData models + PicnicStore container
-  Features/<Name>/  one folder per feature. Each starts with a stub view
-  Resources/      Info.plist, Assets.xcassets, bundled fonts (OFL)
+.
+├── .github/workflows/build.yml   CI: XcodeGen, unsigned build, IPA, rolling "latest" release
+├── VERSION                       marketing version (build number = CI run number)
+├── project.yml                   XcodeGen spec (the .xcodeproj is generated, not committed)
+├── docs/
+│   └── SELF_UPDATE.md            how the in-app updater works
+└── Picnic/
+    ├── App/                      PicnicApp, AppState (navigation + deep links), RootView, MainTabView
+    ├── Core/
+    │   ├── Analysis/             AnalysisEngine (actor), ImageAnalyzer (Vision/Core Image), clustering,
+    │   │                         thresholds, Best Shot scoring, snapshot, writer, monitor, launch driver
+    │   ├── Models/               SwiftData models, enums, PicnicStore container + common queries
+    │   ├── Photos/               PhotoLibraryService (PhotoKit), DeckSource, YearMonth
+    │   ├── Settings/             AppSettings (UserDefaults keys), AppearanceMode
+    │   └── Update/               self-updater: config, GitHub client, downloader, SHA-256, ZIP reader,
+    │                             LiveContainer environment, bundle installer, manager, log, diagnostics
+    ├── DesignSystem/
+    │   ├── Tokens/               PicnicColor, PicnicFont, Spacing/Radius
+    │   ├── Components/           buttons, glass cards, background, big numbers, rings
+    │   ├── Motion/               springs + Reduce Motion / Gentle Mode helpers
+    │   └── Haptics/
+    ├── Features/
+    │   ├── Today/  Explore/  Me/            the three tabs
+    │   ├── Swiper/                          card deck, album picker, info sheet, zoom, heart burst
+    │   ├── Archive/  SessionSummary/  Compare/  Albums/
+    │   ├── Onboarding/  Settings/  Stats/
+    │   ├── SmartStacks/  Search/  People/  MemoryMap/  Basket/
+    │   ├── Keepsake/  Rewind/  VideoShrink/  Garden/
+    │   ├── Intents/                         App Intents + router
+    │   └── Update/                          banner, update sheet, failure screen, log view
+    └── Resources/                Info.plist, Assets.xcassets, bundled fonts (OFL)
 ```
 
-## Conventions
+Conventions:
 
-- Inject shared objects through the environment: `@Environment(AppState.self)`, `@Environment(PhotoLibraryService.self)`, `@Environment(\.modelContext)`.
-- Use the design tokens (`PicnicColor`, `PicnicFont`, `Motion`, `Haptics`) instead of raw values.
-- Keep each feature inside its own `Features/<Name>` folder. Add shared code to `Core` or `DesignSystem` only when more than one feature needs it.
-- Conventional commits.
+- Shared objects are injected through the environment: `@Environment(AppState.self)`, `@Environment(PhotoLibraryService.self)` and `@Environment(\.modelContext)`.
+- Features use the design tokens instead of raw values.
+- Each feature stays in its own `Features/<Name>` folder. Code moves to `Core` or `DesignSystem` only when more than one feature needs it.
+- Commits follow Conventional Commits.
 
-## Fonts
+## Known limitations
 
-Instrument Serif and Instrument Sans are bundled under the SIL Open Font License 1.1 (see `Picnic/Resources/Fonts/OFL-*.txt`).
+- **Not tested on a device yet.** Everything is built in CI only, with no unit or UI tests. Expect rough edges, especially in PhotoKit permission flows, large libraries, the LiveContainer update path and performance on older phones.
+- **The thresholds are heuristics.** Blur (Laplacian variance < 60), dark or uniform frames, near-duplicate distances (0.42 / 0.55), face clustering (0.62, at least 3 faces), the giant-video size (150 MB) and trip detection (80 km, 48 h, at least 6 photos) are first guesses that haven't been tuned on real libraries. They live in `AnalysisThresholds` and `TripDetector` and are easy to change.
+- **Analysis runs only while Picnic is open.** There is no `BGProcessingTask`. A big library takes a while to index, and the onboarding and Settings copy that says "while charging" overstates it. iCloud-only photos that have no local copy are skipped.
+- **Best Shot doesn't check for open eyes.** It uses sharpness, face capture quality and (iOS 18+) aesthetics. Without iOS 18 the aesthetics signal is missing.
+- **People is a simple heuristic**, built on generic feature prints of face crops rather than a face-recognition model. Expect split and merged clusters. Use "Not them" and renaming to fix them.
+- **"Maybe later" is always available** as a swipe up. The Gentle Mode footer in Settings suggests it is part of Gentle Mode, but Gentle Mode only changes motion and color.
+- **Not built yet**: Home and Lock Screen widgets, Live Activities, Spotlight indexing and music in Rewind reels.
+- **Self-update works only in LiveContainer**, in its full-screen (non-multitask) mode, and needs a GitHub token because the repo is private. The first launch after an update must be a tap in LiveContainer's list. See [docs/SELF_UPDATE.md](docs/SELF_UPDATE.md).
+- **Sideloading caveats**: AltStore and SideStore free-account signing expires after 7 days. The App Intents phrases rely on the system picking up the app's metadata, which can be unreliable for sideloaded apps.
+- **The data store isn't shared** through an App Group, so there are no extensions or widgets. If SwiftData can't open the on-disk store, Picnic falls back to an in-memory store for that launch (progress isn't saved).
+
+## Fonts and licenses
+
+Instrument Serif and Instrument Sans are bundled under the SIL Open Font License 1.1 (see `Picnic/Resources/Fonts/OFL-*.txt` and Settings → Acknowledgements).
+
+"Picnic" and picnic.photos belong to their respective owners. This is an independent remake for personal use.
