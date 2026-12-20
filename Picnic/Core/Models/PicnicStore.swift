@@ -19,6 +19,9 @@ enum PicnicStore {
 
     static var schema: Schema { Schema(models) }
 
+    /// The app's one on-disk container, shared by the UI and App Intents so they never open the store twice.
+    static let shared: ModelContainer = makeContainer()
+
     /// The on-disk container. Falls back to an in-memory store if the on-disk one cannot be opened, so the app never crash-loops.
     static func makeContainer(inMemory: Bool = false) -> ModelContainer {
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
