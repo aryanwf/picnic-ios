@@ -105,10 +105,71 @@ struct FeaturePlaceholder: View {
     }
 }
 
-/// Formats byte counts ("3.2 GB", "412 MB").
+/// The one byte formatter for media sizes: megabytes with one decimal ("0.8 MB", "412.3 MB"),
+/// then gigabytes with two ("1.23 GB"). Decimal units (1 MB = 1,000,000 bytes), like the Photos and Settings apps.
 enum ByteFormatter {
+    private static let bytesPerMB: Double = 1_000_000
+
     static func string(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        let value = max(0, bytes)
+        if value == 0 { return "0 MB" }
+        let megabytes = Double(value) / bytesPerMB
+        if (megabytes * 10).rounded() / 10 >= 1000 {
+            return "\((megabytes / 1000).formatted(.number.precision(.fractionLength(2)))) GB"
+        }
+        if megabytes < 0.05 { return "< 0.1 MB" }
+        return "\(megabytes.formatted(.number.precision(.fractionLength(1)))) MB"
+    }
+
+    /// The same value with spelled-out units, for VoiceOver ("4.2 megabytes").
+    static func spoken(_ bytes: Int64) -> String {
+        let text = string(bytes)
+        if text.hasSuffix(" GB") { return text.replacingOccurrences(of: " GB", with: " gigabytes") }
+        return text
+            .replacingOccurrences(of: "< ", with: "less than ")
+            .replacingOccurrences(of: " MB", with: " megabytes")
+    }
+}
+
+/// A small glass capsule with a media size ("4.2 MB · Live"). Pass `nil` for a shimmering "— MB" placeholder.
+struct SizePill: View {
+    let text: String?
+    var hint: String? = nil
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "internaldrive")
+                .imageScale(.small)
+            if let text {
+                Text(text)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                if let hint {
+                    Text("· \(hint)")
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+            } else {
+                Text("— MB")
+                    .opacity(pulse ? 0.35 : 0.8)
+                    .onAppear {
+                        guard !reduceMotion else { return }
+                        withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {
+                            pulse = true
+                        }
+                    }
+            }
+        }
+        .font(PicnicFont.caption)
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .glassCapsule()
+        .environment(\.colorScheme, .dark)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: text)
     }
 }
 
