@@ -136,35 +136,13 @@ struct UpdateDetailsView: View {
                 Text("What's new")
                     .font(PicnicFont.headline)
                     .foregroundStyle(PicnicColor.textPrimary)
-                let sections = manifest.noteSections
-                if sections.isEmpty {
+                let releaseNotes = manifest.releaseNotes
+                if releaseNotes.isEmpty {
                     Text("No release notes for this build.")
                         .font(PicnicFont.callout)
                         .foregroundStyle(PicnicColor.textSecondary)
                 } else {
-                    ForEach(sections) { section in
-                        VStack(alignment: .leading, spacing: Spacing.xs) {
-                            if let title = section.title {
-                                Text(title)
-                                    .font(PicnicFont.subheadline)
-                                    .foregroundStyle(PicnicColor.lime)
-                                    .padding(.top, section.id == 0 ? 0 : Spacing.xs)
-                            }
-                            ForEach(Array(section.items.enumerated()), id: \.offset) { _, line in
-                                HStack(alignment: .top, spacing: Spacing.xs) {
-                                    Circle()
-                                        .fill(PicnicColor.lime)
-                                        .frame(width: 5, height: 5)
-                                        .padding(.top, 8)
-                                    Text(UpdateManifest.markdown(line))
-                                        .font(PicnicFont.callout)
-                                        .foregroundStyle(PicnicColor.textPrimary)
-                                        .tint(PicnicColor.lime)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                        }
-                    }
+                    ReleaseNotesView(notes: releaseNotes)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

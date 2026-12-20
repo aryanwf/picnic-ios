@@ -20,6 +20,15 @@ struct UpdateSettingsSection: View {
             LabeledContent("Last checked", value: updater.lastCheckText)
             statusRow(updater)
 
+            if let running = updater.runningNotes, running.hasNotes {
+                NavigationLink {
+                    WhatsNewView(title: "Picnic \(running.display)", markdown: running.notes)
+                        .navigationBarTitleDisplayMode(.inline)
+                } label: {
+                    Label("What's new in \(running.version)", systemImage: "sparkles")
+                }
+            }
+
             if updater.isUpdateAvailable, let manifest = updater.manifest {
                 Button {
                     Haptics.selection()
