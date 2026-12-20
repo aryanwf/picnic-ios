@@ -50,6 +50,9 @@ final class AssetRecord {
     var faceQuality: Double?
     /// `AnalysisEngine.faceVersion` the faces were computed with (nil = never).
     var faceAnalyzedVersion: Int?
+    /// Set on a smaller copy saved by Video Shrink: the `localIdentifier` of the video it was made from
+    /// ("" when that original is unknown). nil for every other asset. Optional so the store migrates lightweight.
+    var shrunkFromAssetID: String?
 
     var similarGroup: SimilarGroup?
     var trip: Trip?
