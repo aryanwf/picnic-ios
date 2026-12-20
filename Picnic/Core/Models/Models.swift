@@ -33,8 +33,23 @@ final class AssetRecord {
     /// Vision classification labels (confidence > 0.3).
     var labels: [String]
     var ocrText: String?
-    /// Archived `VNFeaturePrintObservation`.
+    /// `VNFeaturePrintObservation` as an L2-normalized Float32 vector (see `FeatureVector`).
     @Attribute(.externalStorage) var featurePrint: Data?
+
+    // Smart analysis extras (Core/Analysis). All optional so the store migrates lightweight.
+    /// Confidences matching `labels` index by index.
+    var labelConfidences: [Double]?
+    /// Average luminance 0...1 (CIAreaAverage).
+    var luminance: Double?
+    /// Grayscale standard deviation 0...255 (uniform frames are low).
+    var contrast: Double?
+    /// Looks like a receipt or document (OCR text density + labels).
+    var isDocument: Bool?
+    var faceCount: Int?
+    /// Best `VNDetectFaceCaptureQualityRequest` score among the faces (0...1).
+    var faceQuality: Double?
+    /// `AnalysisEngine.faceVersion` the faces were computed with (nil = never).
+    var faceAnalyzedVersion: Int?
 
     var similarGroup: SimilarGroup?
     var trip: Trip?
@@ -84,6 +99,7 @@ final class SimilarGroup {
     @Relationship(inverse: \AssetRecord.similarGroup)
     var members: [AssetRecord]
     var resolved: Bool
+    var createdAt: Date?
 
     init(id: UUID = UUID(), bestAssetID: String? = nil) {
         self.id = id
@@ -139,6 +155,8 @@ final class FaceObservationRecord {
     /// Normalized x, y, w, h.
     var boundingBox: [Double]
     @Attribute(.externalStorage) var featurePrint: Data
+    /// `VNDetectFaceCaptureQualityRequest` score (0...1).
+    var quality: Double?
     var asset: AssetRecord?
     var person: Person?
 
