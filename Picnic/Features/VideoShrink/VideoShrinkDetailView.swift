@@ -18,6 +18,8 @@ final class VideoShrinkModel {
     private(set) var progress: Double = 0
     /// Size of the saved copy, once it's in the library.
     private(set) var savedBytes: Int64?
+    /// `localIdentifier` of the saved copy.
+    private(set) var savedCopyID: String?
     var errorMessage: String?
 
     @ObservationIgnored private var session: AVAssetExportSession?
@@ -115,7 +117,7 @@ final class VideoShrinkModel {
         }
 
         do {
-            try await VideoShrinkService.saveCopy(at: url, like: asset)
+            savedCopyID = try await VideoShrinkService.saveCopy(at: url, like: asset)
         } catch {
             errorMessage = "Couldn't save the new copy: \(error.localizedDescription)"
             Haptics.error()
@@ -342,6 +344,7 @@ struct VideoShrinkDetailView: View {
                 Button {
                     Task {
                         if await model.shrink(preset: preset, trim: trimRange) {
+                            recordShrink()
                             askArchive = true
                         }
                     }
@@ -360,6 +363,15 @@ struct VideoShrinkDetailView: View {
                     .frame(maxWidth: .infinity)
             }
         }
+    }
+
+    /// The new copy is kept (shrinking is a "keep this video"), so Explore, decks and the basket count it as sorted.
+    private func recordShrink() {
+        guard let original = model.asset else { return }
+        if let copyID = model.savedCopyID {
+            modelContext.recordShrunkCopy(copyID: copyID, of: original, bytes: model.savedBytes ?? 0)
+        }
+        try? modelContext.save()
     }
 
     private func archiveOriginal() {
