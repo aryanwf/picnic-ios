@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Key.appearance) private var appearanceRaw = AppearanceMode.dark.rawValue
     @AppStorage(AppSettings.Key.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettings.Key.gentleMode) private var gentleMode = false
+    @AppStorage(AppSettings.Key.finishConfetti) private var finishConfetti = true
     @AppStorage(AppSettings.Key.videoAutoplay) private var videoAutoplayRaw = VideoAutoplayMode.on.rawValue
     @AppStorage(AppSettings.Key.showFileSizes) private var showFileSizes = true
     @AppStorage(AppSettings.Key.dailyGoalCount) private var dailyGoal = DailyGoal.defaultValue
@@ -67,10 +68,11 @@ struct SettingsView: View {
             Section {
                 Toggle("Haptics", isOn: $hapticsEnabled)
                 Toggle("Gentle Mode", isOn: $gentleMode)
+                Toggle("Confetti for finished decks", isOn: $finishConfetti)
             } header: {
                 Text("Feel")
             } footer: {
-                Text("Gentle Mode calms motion and colors.")
+                Text("Gentle Mode calms motion and colors, and also hides confetti.")
             }
 
             Section {

@@ -16,6 +16,8 @@ enum AppSettings {
         static let videoAutoplay = "settings.videoAutoplay"
         /// Size pills on swipe cards, the full-screen viewer and thumbnails (default true).
         static let showFileSizes = "settings.showFileSizes"
+        /// A light confetti shower on the summary after finishing a whole deck (default true).
+        static let finishConfetti = "settings.finishConfetti"
     }
 }
 
