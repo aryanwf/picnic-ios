@@ -140,6 +140,9 @@ struct SettingsView: View {
                     Text("Your photos never leave your device. No ads, no tracking, no swipe limits.")
                         .font(PicnicFont.footnote)
                         .foregroundStyle(PicnicColor.textSecondary)
+                    Text("Inspired by Picnic (picnic.photos). An independent project, not affiliated with its makers.")
+                        .font(PicnicFont.footnote)
+                        .foregroundStyle(PicnicColor.textSecondary)
                 }
                 .padding(.vertical, 2)
             }
