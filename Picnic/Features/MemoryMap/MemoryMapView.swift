@@ -106,6 +106,7 @@ struct MemoryMapView: View {
                     )
                     .onTapGesture { select(cluster) }
                 }
+                .annotationTitles(.hidden)
             }
             if let home = model.home {
                 Annotation("Home", coordinate: home.coordinate, anchor: .center) {
@@ -116,14 +117,10 @@ struct MemoryMapView: View {
                         .background(Circle().fill(PicnicColor.lime))
                         .overlay(Circle().strokeBorder(Color.black.opacity(0.3), lineWidth: 1))
                 }
+                .annotationTitles(.hidden)
             }
         }
         .mapStyle(.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll))
-        .annotationTitles(.hidden)
-        .mapControls {
-            MapCompassButton()
-            MapScaleView()
-        }
         .onMapCameraChange(frequency: .onEnd) { context in
             model.updateRegion(context.region)
             if let current = selected, !model.clusters.contains(where: { $0.id == current.id }) {
