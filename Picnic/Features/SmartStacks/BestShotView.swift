@@ -13,6 +13,7 @@ struct BestShotView: View {
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(AppSettings.Key.showFileSizes) private var showFileSizes = true
 
     @State private var shots: [RankedShot] = []
     @State private var selectedID: String?
@@ -89,6 +90,15 @@ struct BestShotView: View {
                     crownBadge(isSuggested: shot.id == suggestedID)
                         .padding(Spacing.sm)
                 }
+                .overlay(alignment: .topTrailing) {
+                    if showFileSizes {
+                        let size = AssetSizeProvider.shared.size(for: shot.id)
+                        SizePill(text: size?.text ?? (shot.byteSize > 0 ? ByteFormatter.string(shot.byteSize) : nil), hint: size?.hint)
+                            .padding(Spacing.sm)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .overlay(alignment: .bottom) {
                     VStack(spacing: 4) {
                         Image(systemName: "chevron.up")
@@ -164,6 +174,7 @@ struct BestShotView: View {
                             Text("\(Int((shot.score * 100).rounded()))")
                                 .font(PicnicFont.number(13))
                                 .foregroundStyle(shot.id == selected?.id ? PicnicColor.lime : PicnicColor.textSecondary)
+                            AssetSizeCaption(assetID: shot.id, style: .plain)
                         }
                     }
                     .buttonStyle(.plain)
