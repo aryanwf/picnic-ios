@@ -4,18 +4,17 @@ import SwiftUI
 /// The Today hero: today's basket with progress and a Start button.
 struct PicnicBasketCard: View {
     let basket: DayBasket?
-    let decided: Set<String>
+    /// Today's progress, counted with the swiper's own rule (`BasketProgress`).
+    let basketProgress: BasketProgress?
     let isBuilding: Bool
     let canRead: Bool
     var onStart: () -> Void
 
-    private var total: Int { basket?.assetIDs.count ?? 0 }
-    private var done: Int {
-        guard let basket else { return 0 }
-        return basket.assetIDs.filter { decided.contains($0) }.count
-    }
-    private var progress: Double { total == 0 ? 0 : Double(done) / Double(total) }
-    private var isComplete: Bool { total > 0 && done >= total }
+    private var total: Int { basketProgress?.total ?? 0 }
+    private var done: Int { basketProgress?.done ?? 0 }
+    private var remaining: Int { basketProgress?.remaining ?? 0 }
+    private var progress: Double { basketProgress?.fraction ?? 0 }
+    private var isComplete: Bool { basketProgress?.isFinished ?? false }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
@@ -88,8 +87,8 @@ struct PicnicBasketCard: View {
         if isBuilding && basket == nil { return "Packing today's basket..." }
         guard basket != nil else { return "Nothing to pack yet. Take some photos!" }
         if isComplete { return "All \(total) sorted. Come back tomorrow for a new one." }
-        let minutes = max(1, Int((Double(total - done) * 6 / 60).rounded()))
-        return "\(total - done) photos \u{00B7} about \(minutes) min"
+        let minutes = max(1, Int((Double(remaining) * 6 / 60).rounded()))
+        return "\(BasketProgress.photos(remaining)) left \u{00B7} about \(minutes) min"
     }
 
     private var buttonTitle: String {

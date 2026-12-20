@@ -54,7 +54,13 @@ final class IntentRouter {
         let context = container.mainContext
         if let basket = await BasketService.ensureTodaysBasket(context: context, photos: photos) {
             appState.selectedTab = .today
-            appState.present(BasketService.deck(for: basket, decided: context.decidedAssetIDs()))
+            let available = await BasketService.loadAvailableIDs(in: basket, photos: photos)
+            let undecided = Decision.undecided.rawValue
+            let records = (try? context.fetch(FetchDescriptor<AssetRecord>(
+                predicate: #Predicate<AssetRecord> { $0.decisionRaw != undecided }
+            ))) ?? []
+            let progress = BasketProgress(basket: basket, available: available, records: records)
+            appState.present(BasketService.deck(for: basket, progress: progress))
         } else {
             appState.present(.onThisDay(Date()))
         }
