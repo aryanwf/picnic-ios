@@ -15,7 +15,7 @@ struct GardenView: View {
             sessions: sessions,
             cleanups: cleanups,
             baskets: baskets,
-            unlockedAchievements: achievements.filter { $0.unlockedAt != nil }.count,
+            unlockedAchievements: AchievementCatalog.unlockedCount(in: achievements),
             fullySortedMonths: MonthProgressModel.shared.fullySortedMonthCount
         )
     }
@@ -43,9 +43,6 @@ struct GardenView: View {
                     Divider().overlay(PicnicColor.stroke)
                     GardenLegendRow(systemImage: "tree", tint: PicnicColor.keep, title: "Trees", value: "\(garden.trees)",
                                     detail: "Each gigabyte freed grows a tree.")
-                    Divider().overlay(PicnicColor.stroke)
-                    GardenLegendRow(systemImage: "lightbulb.max", tint: PicnicColor.lime, title: "Lanterns", value: "\(garden.lanterns)",
-                                    detail: "Your streak lights the lanterns, up to ten.")
                     Divider().overlay(PicnicColor.stroke)
                     GardenLegendRow(systemImage: "sparkles", tint: PicnicColor.orchid, title: "Fireflies", value: "\(garden.fireflies)",
                                     detail: "Achievements bring fireflies.")

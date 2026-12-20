@@ -27,7 +27,7 @@ struct MeView: View {
             sessions: sessions,
             cleanups: cleanups,
             baskets: baskets,
-            unlockedAchievements: achievements.filter { $0.unlockedAt != nil }.count,
+            unlockedAchievements: AchievementCatalog.unlockedCount(in: achievements),
             fullySortedMonths: progress.fullySortedMonthCount
         )
 
