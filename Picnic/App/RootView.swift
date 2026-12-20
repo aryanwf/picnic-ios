@@ -30,6 +30,7 @@ struct RootView: View {
                 .transition(.opacity)
             }
         }
+        .overlay(alignment: .top) { UpdateOverlay() }
         .fullScreenCover(item: $state.activeDeck) { deck in
             SwiperView(deck: deck)
                 .environment(appState)
