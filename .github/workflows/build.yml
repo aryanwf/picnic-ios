@@ -117,6 +117,56 @@ jobs:
           path: build.log
           if-no-files-found: ignore
 
+      # CI only ever pushes tags to the repo, never commits, so publishing can't trigger itself.
+      - name: Tag version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+          ALREADY_TAGGED: ${{ steps.version.outputs.already_tagged }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$ALREADY_TAGGED" = "true" ]; then
+            echo "$SHA is already tagged $TAG, reusing it."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "Picnic $VERSION ($BUILD)" "$SHA"
+            git push origin "refs/tags/$TAG"
+          fi
+
+      - name: Publish versioned release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PREVIOUS: ${{ steps.version.outputs.previous_tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cp Picnic.ipa "Picnic-$VERSION.ipa"
+          {
+            echo "Picnic $VERSION (build $BUILD), commit $SHA"
+            echo
+            cat changelog.md
+            if [ -n "$PREVIOUS" ]; then
+              echo
+              echo "**Full changelog**: https://github.com/$REPO/compare/$PREVIOUS...$TAG"
+            fi
+          } > versioned-notes.md
+          # Never mark it latest: the rolling "latest" release stays GitHub's latest for the in-app updater.
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$REPO" --title "Picnic $VERSION" --notes-file versioned-notes.md --latest=false
+            gh release upload "$TAG" "Picnic-$VERSION.ipa" --repo "$REPO" --clobber
+          else
+            gh release create "$TAG" "Picnic-$VERSION.ipa" --repo "$REPO" --verify-tag --title "Picnic $VERSION" --notes-file versioned-notes.md --latest=false
+          fi
+
       - name: Publish rolling "latest" release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -171,7 +221,7 @@ jobs:
           gh release upload latest version.json --repo "$REPO" --clobber
 
           {
-            echo "Picnic $VERSION ($BUILD), commit $SHA. Rolling build from main."
+            echo "Picnic $VERSION ($BUILD), commit $SHA. Rolling build from main. The permanent release is [v$VERSION](https://github.com/$REPO/releases/tag/v$VERSION)."
             echo
             cat changelog.md
           } > release-notes.md
