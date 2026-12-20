@@ -64,7 +64,7 @@ final class MonthProgressModel {
         months.first { $0.isStarted && !$0.isComplete }
     }
 
-    /// Recomputes when the library changed or the decided set grew/shrank. Pass `force` to skip the cache.
+    /// Recomputes when the library or the decided set changed. Pass `force` to skip the cache.
     func refresh(photos: PhotoLibraryService, decided: Set<String>, force: Bool = false) async {
         guard photos.authorization.canRead else {
             months = []
@@ -72,7 +72,8 @@ final class MonthProgressModel {
             cacheKey = nil
             return
         }
-        let key = "\(photos.changeToken)|\(decided.count)|\(photos.authorization == .limited)"
+        // The set's hash too, so a change that keeps the count (one ID swapped for another) still recomputes.
+        let key = "\(photos.changeToken)|\(decided.count)|\(decided.hashValue)|\(photos.authorization == .limited)"
         if !force, hasLoaded, key == cacheKey { return }
         cacheKey = key
         isLoading = true
