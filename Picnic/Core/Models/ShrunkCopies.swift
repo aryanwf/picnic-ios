@@ -43,6 +43,15 @@ extension ModelContext {
         return record
     }
 
+    /// The original after a shrink: the user reviewed it in the shrink flow, so an unsorted original becomes
+    /// kept. An existing decision (kept, archived, later) is left alone; "Archive the original" sets archived.
+    func markOriginalReviewedAfterShrink(_ original: PHAsset) {
+        let record = upsertAssetRecord(for: original)
+        if record.decision == .undecided {
+            record.decision = .kept
+        }
+    }
+
     /// IDs of the assets known to be shrink copies.
     func shrunkCopyIDs() -> Set<String> {
         let descriptor = FetchDescriptor<AssetRecord>(predicate: #Predicate<AssetRecord> { $0.shrunkFromAssetID != nil })
