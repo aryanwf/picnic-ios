@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 
 /// Full-screen viewer: pinch to zoom, drag to pan, double-tap to toggle zoom, swipe down to close.
-/// Videos play inline, from `startTime` when the card was already playing; `onClose` gets the final position.
+/// A size pill sits at the top. Videos play inline, from `startTime` when the card was already playing; `onClose` gets the final position.
 struct PhotoZoomView: View {
     let asset: PHAsset
     var startTime: CMTime? = nil
@@ -14,6 +14,7 @@ struct PhotoZoomView: View {
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(AppSettings.Key.showFileSizes) private var showFileSizes = true
 
     @State private var image: UIImage?
     @State private var player: AVPlayer?
@@ -65,6 +66,19 @@ struct PhotoZoomView: View {
                 .buttonStyle(.picnicIcon(tint: .white, size: 44))
                 .padding(Spacing.md)
                 .accessibilityLabel("Close")
+            }
+            .overlay(alignment: .top) {
+                if showFileSizes {
+                    let size = AssetSizeProvider.shared.size(for: asset.localIdentifier)
+                    SizePill(text: size?.text, hint: size?.hint)
+                        .padding(.top, Spacing.md + 10)
+                        .allowsHitTesting(false)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(size.map { "Size, \($0.spokenText)" } ?? "Size loading")
+                }
+            }
+            .task(id: asset.localIdentifier) {
+                _ = await AssetSizeProvider.shared.size(of: asset)
             }
             .task(id: asset.localIdentifier) {
                 await load(size: proxy.size)
