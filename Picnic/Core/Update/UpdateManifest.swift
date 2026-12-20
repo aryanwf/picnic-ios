@@ -54,53 +54,6 @@ struct UpdateManifest: Codable, Equatable {
     /// Identifies one published build (used to remember a dismissed banner).
     var identity: String { "\(version)+\(build)" }
 
-    /// One group of the release notes, e.g. "✨ Features" and its bullet items (still inline markdown).
-    struct NoteSection: Identifiable {
-        let id: Int
-        let title: String?
-        let items: [String]
-    }
-
-    /// Release notes grouped by their "### Heading" lines. CI writes markdown like
-    /// "### ✨ Features\n- **swiper:** size pill". Older notes without headings become one untitled section.
-    var noteSections: [NoteSection] {
-        var sections: [NoteSection] = []
-        var title: String?
-        var items: [String] = []
-        func flush() {
-            if !items.isEmpty {
-                sections.append(NoteSection(id: sections.count, title: title, items: items))
-            }
-            items = []
-        }
-        for raw in (notes ?? "").split(whereSeparator: \.isNewline) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty { continue }
-            if line.hasPrefix("#") {
-                flush()
-                let heading = line.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces)
-                title = heading.isEmpty ? nil : heading
-            } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
-                items.append(String(line.dropFirst(2)))
-            } else {
-                items.append(line)
-            }
-        }
-        flush()
-        return sections
-    }
-
-    /// Release note items without the section headings.
-    var noteLines: [String] {
-        noteSections.flatMap(\.items)
-    }
-
-    /// Renders one note line's inline markdown (bold scopes, code, links); falls back to the plain text.
-    static func markdown(_ line: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: line, options: options)) ?? AttributedString(line)
-    }
-
     /// The notes split into headings, list items and paragraphs, each keeping its inline markdown. CI writes
     /// markdown like "### ✨ Features\n- **swiper:** size pill". Older plain notes become list items or paragraphs.
     var releaseNotes: ReleaseNotes { ReleaseNotes(markdown: notes) }

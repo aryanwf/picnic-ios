@@ -29,8 +29,8 @@ struct UpdateBanner: View {
                 Text("Picnic \(manifest.displayVersion)")
                     .font(PicnicFont.headline)
                     .foregroundStyle(PicnicColor.textPrimary)
-                if let preview = manifest.noteLines.first {
-                    Text(UpdateManifest.markdown(preview))
+                if let preview = manifest.notesPreview {
+                    Text(preview)
                         .font(PicnicFont.footnote)
                         .foregroundStyle(PicnicColor.textSecondary)
                         .lineLimit(2)

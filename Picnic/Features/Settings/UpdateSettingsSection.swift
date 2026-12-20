@@ -35,8 +35,16 @@ struct UpdateSettingsSection: View {
                     isUpdateSheetPresented = true
                 } label: {
                     HStack {
-                        Label("Update to \(manifest.displayVersion)", systemImage: "arrow.down.circle.fill")
-                            .foregroundStyle(PicnicColor.lime)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label("Update to \(manifest.displayVersion)", systemImage: "arrow.down.circle.fill")
+                                .foregroundStyle(PicnicColor.lime)
+                            if let preview = manifest.notesPreview {
+                                Text(preview)
+                                    .font(PicnicFont.footnote)
+                                    .foregroundStyle(PicnicColor.textSecondary)
+                                    .lineLimit(1)
+                            }
+                        }
                         Spacer()
                         Text(manifest.sizeText)
                             .font(PicnicFont.footnote)
