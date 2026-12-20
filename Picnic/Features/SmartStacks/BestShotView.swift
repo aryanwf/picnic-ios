@@ -216,7 +216,7 @@ struct BestShotView: View {
             .buttonStyle(.picnicPrimary)
             .disabled(isCommitting || shots.isEmpty)
 
-            HStack(spacing: Spacing.sm) {
+            AdaptiveButtonRow(alignment: .center) {
                 if BestShotCompareSheet.isAvailable && shots.count >= 2 {
                     Button {
                         isComparePresented = true

@@ -172,7 +172,7 @@ struct ArchiveView: View {
     private var bottomBar: some View {
         VStack(spacing: Spacing.xs) {
             if isSelecting {
-                HStack(spacing: Spacing.sm) {
+                AdaptiveButtonRow(alignment: .center) {
                     Button {
                         restore(Array(selection))
                     } label: {

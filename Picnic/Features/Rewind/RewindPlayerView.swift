@@ -335,7 +335,7 @@ struct RewindPlayerView: View {
             }
 
             if let url = model.videoURL, !model.isRendering {
-                HStack(spacing: Spacing.sm) {
+                AdaptiveButtonRow(alignment: .center) {
                     ShareLink(item: url, preview: SharePreview(defaultTitle)) {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }

@@ -283,7 +283,7 @@ private struct ClusterCard: View {
                         }
                     }
                 }
-                HStack(spacing: Spacing.sm) {
+                AdaptiveButtonRow {
                     Button(action: onSwipe) {
                         Label("Swipe these", systemImage: "hand.draw")
                     }
