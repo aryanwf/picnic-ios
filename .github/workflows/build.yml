@@ -10,8 +10,9 @@ on:
 permissions:
   contents: write
 
+# Pushes to main share one group and queue (never cancel), so two publishes can't compute the same version.
 concurrency:
-  group: build-${{ github.ref }}
+  group: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'publish-main' || format('build-{0}', github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -26,6 +27,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Select latest Xcode
         uses: maxim-lobanov/setup-xcode@v1
@@ -34,12 +36,30 @@ jobs:
 
       - name: Resolve version
         id: version
+        env:
+          PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
-          VERSION="$(tr -d '[:space:]' < VERSION)"
+          set -euo pipefail
+          VERSION="$(python3 scripts/next-version.py --notes changelog.md --github-output)"
           BUILD="${{ github.run_number }}"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
-          echo "Picnic $VERSION ($BUILD)"
+          BUMP="$(grep '^bump=' "$GITHUB_OUTPUT" | tail -n1 | cut -d= -f2)"
+          PREVIOUS="$(grep '^previous_tag=' "$GITHUB_OUTPUT" | tail -n1 | cut -d= -f2)"
+          echo "Picnic $VERSION ($BUILD): $BUMP since ${PREVIOUS:-nothing}"
+          cat changelog.md
+          {
+            if [ "$PUBLISH" = "true" ]; then
+              echo "## Publishing Picnic $VERSION ($BUILD)"
+            else
+              echo "## Would publish Picnic $VERSION ($BUILD)"
+              echo
+              echo "Not tagged or published, because this run isn't a push to main."
+            fi
+            echo
+            echo "Bump: **$BUMP** since \`${PREVIOUS:-nothing}\`"
+            echo
+            cat changelog.md
+          } >> "$GITHUB_STEP_SUMMARY"
           xcodebuild -version
 
       - name: Install XcodeGen
@@ -70,6 +90,12 @@ jobs:
           APP="build/DerivedData/Build/Products/Release-iphoneos/Picnic.app"
           test -d "$APP"
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" -c "Print :CFBundleVersion" -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          SHORT="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")"
+          BUNDLE_BUILD="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")"
+          if [ "$SHORT" != "${{ steps.version.outputs.version }}" ] || [ "$BUNDLE_BUILD" != "${{ steps.version.outputs.build }}" ]; then
+            echo "::error::Info.plist has $SHORT ($BUNDLE_BUILD), expected ${{ steps.version.outputs.version }} (${{ steps.version.outputs.build }})"
+            exit 1
+          fi
           rm -rf Payload Picnic.ipa
           mkdir Payload
           cp -R "$APP" Payload/
@@ -124,7 +150,7 @@ jobs:
           test -n "$ASSET_API_URL"
           SIZE="$(stat -f%z Picnic.ipa)"
           SHA256="$(shasum -a 256 Picnic.ipa | awk '{print $1}')"
-          NOTES="$(git log -10 --pretty=format:'%s')"
+          NOTES="$(cat changelog.md)"
           PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
           # 2) Then the manifest.
@@ -145,9 +171,8 @@ jobs:
           gh release upload latest version.json --repo "$REPO" --clobber
 
           {
-            echo "Picnic $VERSION ($BUILD), commit $SHA"
+            echo "Picnic $VERSION ($BUILD), commit $SHA. Rolling build from main."
             echo
-            echo "Recent changes:"
-            git log -10 --pretty=format:'- %s'
+            cat changelog.md
           } > release-notes.md
-          gh release edit latest --repo "$REPO" --title "Picnic $VERSION ($BUILD)" --notes-file release-notes.md
+          gh release edit latest --repo "$REPO" --title "Picnic $VERSION ($BUILD)" --notes-file release-notes.md --latest
