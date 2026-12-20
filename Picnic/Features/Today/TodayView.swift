@@ -1,42 +1,115 @@
+import Photos
 import SwiftData
 import SwiftUI
 
-/// Today / Home tab (spec §6.2). Stub with quick deck entry points.
-/// TODO(today): greeting, Big Number header, Picnic Basket card, On This Day carousel, Smart Stacks grid, Months list.
+/// Today / Home tab (spec 6.2): greeting, streak, goal ring, the Picnic Basket hero, On This Day,
+/// quick decks and "continue where you left off".
 struct TodayView: View {
     @Environment(AppState.self) private var appState
+    @Environment(PhotoLibraryService.self) private var photos
+    @Environment(\.modelContext) private var modelContext
+
+    @Query(filter: #Predicate<AssetRecord> { $0.decisionRaw != "undecided" }) private var decidedRecords: [AssetRecord]
+    @Query(sort: \SortSession.startedAt, order: .reverse) private var sessions: [SortSession]
+    @Query private var cleanups: [CleanupEvent]
+    @Query(sort: \DayBasket.day, order: .reverse) private var baskets: [DayBasket]
+
+    @AppStorage(AppSettings.Key.dailyGoalCount) private var dailyGoal = DailyGoal.defaultValue
+
+    @State private var isBuildingBasket = false
+    @State private var onThisDay = OnThisDayInfo()
+    @State private var screenshotCount = 0
+
+    private var progress: MonthProgressModel { MonthProgressModel.shared }
+
+    private var todaysBasket: DayBasket? {
+        baskets.first { Calendar.current.isDateInToday($0.day) }
+    }
+
+    private var refreshKey: String {
+        "\(photos.changeToken)|\(decidedRecords.count)|\(photos.authorization.canRead)"
+    }
 
     var body: some View {
+        let decided = Set(decidedRecords.map(\.assetID))
+        let stats = PicnicStats.compute(records: decidedRecords, sessions: sessions, cleanups: cleanups, baskets: baskets)
+
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.lg) {
-                    BigNumberHeader(value: "0 GB", label: "Freed")
+                    header
 
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: Spacing.sm) {
-                            Text("Picnic Basket")
-                                .font(PicnicFont.displayMedium)
-                                .foregroundStyle(PicnicColor.textPrimary)
-                            Text("15 photos · 3 min")
-                                .font(PicnicFont.subheadline)
-                                .foregroundStyle(PicnicColor.textSecondary)
-                            Button("Start") { appState.openDeck(.onThisDay(Date())) }
-                                .buttonStyle(.picnicPrimary(fullWidth: false))
+                    if !photos.authorization.canRead {
+                        PhotoAccessPrompt()
+                    } else if photos.authorization == .limited {
+                        LimitedAccessBanner()
+                    }
+
+                    HStack(alignment: .center) {
+                        StreakBadge(streak: stats.currentStreak, isActiveToday: stats.isActiveToday)
+                        Spacer()
+                        BigNumberHeader(
+                            value: ByteFormatter.string(stats.bytesFreed),
+                            label: "Freed",
+                            size: 30,
+                            alignment: .center
+                        )
+                        Spacer()
+                        GoalRing(done: stats.todaySorted, goal: max(1, dailyGoal), size: 76)
+                    }
+                    .padding(.vertical, Spacing.xs)
+
+                    PicnicBasketCard(
+                        basket: todaysBasket,
+                        decided: decided,
+                        isBuilding: isBuildingBasket,
+                        canRead: photos.authorization.canRead
+                    ) {
+                        if let basket = todaysBasket {
+                            Haptics.impact(.medium)
+                            appState.openDeck(BasketService.deck(for: basket, decided: decided))
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    SectionHeader("Decks")
-                    HStack(spacing: Spacing.sm) {
-                        Button("On This Day") { appState.openDeck(.onThisDay(Date())) }
-                        Button("Shuffle") { appState.openDeck(.randomShuffle()) }
-                        Button("Screenshots") { appState.openDeck(.screenshots) }
+                    if let item = continueItem() {
+                        ContinueCard(title: item.title, detail: item.detail, progress: item.progress) {
+                            appState.openDeck(item.deck)
+                        }
                     }
-                    .buttonStyle(.picnicChip)
+
+                    OnThisDayCard(
+                        assetIDs: onThisDay.previewIDs,
+                        count: onThisDay.count,
+                        oldestYearsAgo: onThisDay.yearsBack
+                    ) {
+                        appState.openDeck(.onThisDay(Date()))
+                    }
+
+                    SectionHeader("Quick decks")
+                    HStack(spacing: Spacing.sm) {
+                        QuickDeckTile(
+                            title: "Shuffle",
+                            subtitle: "Random memories",
+                            systemImage: "shuffle",
+                            tint: PicnicColor.orchid
+                        ) {
+                            appState.openDeck(.randomShuffle())
+                        }
+                        QuickDeckTile(
+                            title: "Screenshots",
+                            subtitle: screenshotCount == 0 ? "All clear" : "\(screenshotCount) to sort",
+                            systemImage: "camera.viewfinder",
+                            tint: PicnicColor.lime
+                        ) {
+                            appState.openDeck(.screenshots)
+                        }
+                    }
                 }
                 .padding(.horizontal, Spacing.screen)
-                .padding(.vertical, Spacing.md)
+                .padding(.top, Spacing.xs)
+                .padding(.bottom, Spacing.xxl)
             }
+            .scrollIndicators(.hidden)
             .picnicBackground()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -51,8 +124,112 @@ struct TodayView: View {
                     .accessibilityLabel("Archive")
                 }
             }
+            .task(id: refreshKey) {
+                await refresh(decided: decided, stats: stats)
+            }
+            .task(id: photos.authorization) {
+                await buildBasketIfNeeded()
+            }
         }
     }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(greeting)
+                .picnicLabel()
+            Text(Date.now, format: .dateTime.weekday(.wide).day().month(.abbreviated))
+                .font(PicnicFont.display(44, italic: true))
+                .tracking(-0.5)
+                .foregroundStyle(PicnicColor.textPrimary)
+        }
+        .padding(.top, Spacing.xs)
+    }
+
+    private var greeting: String {
+        switch Calendar.current.component(.hour, from: Date()) {
+        case 5..<12: return "Good morning"
+        case 12..<17: return "Good afternoon"
+        case 17..<22: return "Good evening"
+        default: return "Hello, night owl"
+        }
+    }
+
+    // MARK: Continue
+
+    private struct ContinueItem {
+        let title: String
+        let detail: String
+        let progress: Double
+        let deck: DeckSource
+    }
+
+    private func continueItem() -> ContinueItem? {
+        if let session = sessions.first(where: { $0.deckKind == .month && $0.sortedCount > 0 }),
+           let key = session.deckRef,
+           let month = YearMonth(key: key),
+           let monthProgress = progress.progress(for: month),
+           !monthProgress.isComplete {
+            return ContinueItem(
+                title: month.title,
+                detail: "\(monthProgress.remaining) left \u{00B7} \(Int((monthProgress.fraction * 100).rounded()))% sorted",
+                progress: monthProgress.fraction,
+                deck: .month(month)
+            )
+        }
+        if let month = progress.inProgressMonth {
+            return ContinueItem(
+                title: month.month.title,
+                detail: "\(month.remaining) left \u{00B7} \(Int((month.fraction * 100).rounded()))% sorted",
+                progress: month.fraction,
+                deck: .month(month.month)
+            )
+        }
+        return nil
+    }
+
+    // MARK: Loading
+
+    private func refresh(decided: Set<String>, stats: PicnicStats) async {
+        modelContext.syncStreak(with: stats)
+        if let basket = todaysBasket {
+            BasketService.updateCompletion(of: basket, decided: decided, context: modelContext)
+        }
+        guard photos.authorization.canRead else {
+            onThisDay = OnThisDayInfo()
+            screenshotCount = 0
+            return
+        }
+        let library = photos
+        let info = await Task.detached(priority: .userInitiated) { () -> (OnThisDayInfo, Int) in
+            let memories = library.fetchOnThisDay(Date())
+            let years = memories.compactMap { $0.creationDate }.map { Calendar.current.component(.year, from: $0) }
+            let thisYear = Calendar.current.component(.year, from: Date())
+            let summary = OnThisDayInfo(
+                previewIDs: memories.prefix(4).map(\.localIdentifier),
+                count: memories.count,
+                yearsBack: years.min().map { thisYear - $0 }
+            )
+            let screenshots = library.fetchScreenshots().filter { !decided.contains($0.localIdentifier) }.count
+            return (summary, screenshots)
+        }.value
+        onThisDay = info.0
+        screenshotCount = info.1
+        await progress.refresh(photos: photos, decided: decided)
+    }
+
+    private func buildBasketIfNeeded() async {
+        guard photos.authorization.canRead, todaysBasket == nil, !isBuildingBasket else { return }
+        isBuildingBasket = true
+        _ = await BasketService.ensureTodaysBasket(context: modelContext, photos: photos)
+        isBuildingBasket = false
+    }
+}
+
+/// Preview data for the On This Day card.
+struct OnThisDayInfo: Equatable {
+    var previewIDs: [String] = []
+    var count: Int = 0
+    var yearsBack: Int?
 }
 
 #Preview {
