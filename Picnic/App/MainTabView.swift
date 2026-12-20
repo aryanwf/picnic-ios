@@ -20,5 +20,6 @@ struct MainTabView: View {
                 .tabItem { Label(AppTab.me.title, systemImage: AppTab.me.systemImage) }
                 .tag(AppTab.me)
         }
+        .achievementToasts()
     }
 }
