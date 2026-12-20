@@ -25,17 +25,23 @@ enum UpdateConfig {
         URL(string: "https://\(apiHost)/repos/\(owner)/\(repo)/releases/tags/\(releaseTag)")
     }
 
-    /// Browser link to the release page (needs a signed-in GitHub session because the repo is private).
+    /// Browser link to the release page. The repo is public, so it opens without signing in.
     static var releasePageURL: URL? {
         URL(string: "https://github.com/\(owner)/\(repo)/releases/tag/\(releaseTag)")
     }
 
-    /// Browser download link for the IPA. Used when the manifest has no `ipaURL`.
-    static var browserIPAURLString: String {
-        "https://github.com/\(owner)/\(repo)/releases/download/\(releaseTag)/\(ipaAssetName)"
+    /// Public download link for a release asset. github.com redirects it to a signed storage URL; no auth needed.
+    static func browserDownloadURLString(for assetName: String) -> String {
+        "https://github.com/\(owner)/\(repo)/releases/download/\(releaseTag)/\(assetName)"
     }
 
-    /// Where to create a fine-grained personal access token.
+    /// Public download link for the IPA. Used when the manifest has no `ipaURL`.
+    static var browserIPAURLString: String { browserDownloadURLString(for: ipaAssetName) }
+
+    /// Public download link for `version.json`, used for anonymous update checks.
+    static var publicManifestURL: URL? { URL(string: browserDownloadURLString(for: manifestAssetName)) }
+
+    /// Where to create an optional fine-grained personal access token.
     static var tokenCreationURL: URL? {
         URL(string: "https://github.com/settings/personal-access-tokens/new")
     }
