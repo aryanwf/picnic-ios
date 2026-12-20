@@ -170,6 +170,37 @@ enum AnalysisWriter {
         save(context)
     }
 
+    /// Marks every record as not yet analyzed so the next run redoes the whole library ("Re-scan library").
+    /// Existing results stay visible until they are replaced.
+    static func resetAnalysis(in context: ModelContext) {
+        let records = (try? context.fetch(FetchDescriptor<AssetRecord>())) ?? []
+        for record in records {
+            if record.analyzedVersion != 0 { record.analyzedVersion = 0 }
+            if record.faceAnalyzedVersion != nil { record.faceAnalyzedVersion = nil }
+        }
+        save(context)
+    }
+
+    /// Deletes every face and person (named ones too) so no face data is left on the device.
+    static func forgetFaces(in context: ModelContext) {
+        for face in (try? context.fetch(FetchDescriptor<FaceObservationRecord>())) ?? [] {
+            context.delete(face)
+        }
+        for person in (try? context.fetch(FetchDescriptor<Person>())) ?? [] {
+            context.delete(person)
+        }
+        let records = (try? context.fetch(FetchDescriptor<AssetRecord>())) ?? []
+        for record in records where record.faceAnalyzedVersion != nil {
+            record.faceAnalyzedVersion = nil
+        }
+        save(context)
+    }
+
+    /// True when any face data is stored.
+    static func hasFaceData(in context: ModelContext) -> Bool {
+        ((try? context.fetchCount(FetchDescriptor<FaceObservationRecord>())) ?? 0) > 0
+    }
+
     static func save(_ context: ModelContext) {
         guard context.hasChanges else { return }
         do {

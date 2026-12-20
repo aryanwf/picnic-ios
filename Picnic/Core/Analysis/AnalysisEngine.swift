@@ -58,6 +58,16 @@ actor AnalysisEngine {
         }
     }
 
+    /// Drops the current pass (keeping saved results) and starts a fresh one right away,
+    /// e.g. after `AnalysisWriter.resetAnalysis(in:)` for "Re-scan library".
+    func restart(container: ModelContainer) {
+        generation += 1
+        runTask?.cancel()
+        runTask = nil
+        rerunRequested = false
+        start(container: container)
+    }
+
     var isRunning: Bool { runTask != nil }
 
     // MARK: Run loop
