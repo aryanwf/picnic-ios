@@ -101,6 +101,13 @@ struct UpdateManifest: Codable, Equatable {
         return (try? AttributedString(markdown: line, options: options)) ?? AttributedString(line)
     }
 
+    /// The notes split into headings, list items and paragraphs, each keeping its inline markdown. CI writes
+    /// markdown like "### ✨ Features\n- **swiper:** size pill". Older plain notes become list items or paragraphs.
+    var releaseNotes: ReleaseNotes { ReleaseNotes(markdown: notes) }
+
+    /// The first note item as plain text, without the "- " and ** markers. Used by the banner.
+    var notesPreview: String? { releaseNotes.plainPreview }
+
     var publishedDate: Date? {
         guard let publishedAt else { return nil }
         let formatter = ISO8601DateFormatter()
