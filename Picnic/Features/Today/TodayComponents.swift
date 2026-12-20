@@ -1,36 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Streak flame + day count.
-struct StreakBadge: View {
-    let streak: Int
-    let isActiveToday: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xxs) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "flame.fill")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(
-                        isActiveToday
-                            ? AnyShapeStyle(LinearGradient(colors: [PicnicColor.limeRaw, PicnicColor.orchid], startPoint: .bottom, endPoint: .top))
-                            : AnyShapeStyle(PicnicColor.textTertiary)
-                    )
-                    .symbolEffect(.bounce, value: streak)
-                Text("\(streak)")
-                    .font(PicnicFont.display(44))
-                    .foregroundStyle(PicnicColor.textPrimary)
-                    .contentTransition(.numericText())
-                    .monospacedDigit()
-            }
-            Text(streak == 1 ? "Day streak" : "Days streak")
-                .picnicLabel()
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(streak) day streak")
-    }
-}
-
 /// Today's goal ring with the count inside.
 struct GoalRing: View {
     let done: Int

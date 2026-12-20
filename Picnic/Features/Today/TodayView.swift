@@ -2,7 +2,7 @@ import Photos
 import SwiftData
 import SwiftUI
 
-/// Today / Home tab (spec 6.2): greeting, streak, goal ring, the Picnic Basket hero, On This Day,
+/// Today / Home tab (spec 6.2): greeting, this week's count, space freed, goal ring, the Picnic Basket hero, On This Day,
 /// quick decks and "continue where you left off".
 struct TodayView: View {
     @Environment(AppState.self) private var appState
@@ -60,7 +60,8 @@ struct TodayView: View {
                     }
 
                     HStack(alignment: .center) {
-                        StreakBadge(streak: stats.currentStreak, isActiveToday: stats.isActiveToday)
+                        BigNumberHeader(value: "\(stats.sortedLastSevenDays)", label: "This week", size: 40)
+                            .accessibilityLabel("\(stats.sortedLastSevenDays) photos sorted in the last 7 days")
                         Spacer()
                         BigNumberHeader(
                             value: ByteFormatter.string(stats.bytesFreed),
@@ -142,7 +143,7 @@ struct TodayView: View {
                 }
             }
             .task(id: refreshKey) {
-                await refresh(decided: decided, stats: stats)
+                await refresh(decided: decided)
             }
             .task(id: basketRefreshKey) {
                 await refreshBasketAvailability()
@@ -214,8 +215,7 @@ struct TodayView: View {
 
     // MARK: Loading
 
-    private func refresh(decided: Set<String>, stats: PicnicStats) async {
-        modelContext.syncStreak(with: stats)
+    private func refresh(decided: Set<String>) async {
         if let basket = todaysBasket, let basketProgress = basketProgress(for: basket) {
             BasketService.updateCompletion(of: basket, progress: basketProgress, context: modelContext)
         }

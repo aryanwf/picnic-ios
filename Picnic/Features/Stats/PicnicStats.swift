@@ -49,6 +49,11 @@ struct PicnicStats: Equatable {
     /// Today counts toward the streak (something sorted, or a session with sorting).
     var isActiveToday: Bool { todaySorted > 0 || todaySessions > 0 }
 
+    /// Photos sorted in the last 7 days, today included.
+    var sortedLastSevenDays: Int {
+        dailySeries(days: 7).reduce(0) { $0 + $1.count }
+    }
+
     /// The last `days` days (oldest first), including days with nothing sorted.
     func dailySeries(days: Int, now: Date = Date(), calendar: Calendar = .current) -> [DayCount] {
         let today = calendar.startOfDay(for: now)
