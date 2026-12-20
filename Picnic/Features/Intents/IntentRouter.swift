@@ -75,9 +75,7 @@ final class IntentRouter {
         let context = modelContainer != nil ? container.mainContext : ModelContext(container)
         let events = (try? context.fetch(FetchDescriptor<CleanupEvent>())) ?? []
         let archived = context.assetRecords(withDecision: .archived)
-        var prefsDescriptor = FetchDescriptor<UserPrefs>()
-        prefsDescriptor.fetchLimit = 1
-        let streak = (try? context.fetch(prefsDescriptor))?.first?.streakCount ?? 0
+        let streak = PicnicStats.load(from: context).currentStreak
         return Stats(
             bytesFreed: events.reduce(Int64(0)) { $0 + $1.bytesFreed },
             cleanups: events.count,
