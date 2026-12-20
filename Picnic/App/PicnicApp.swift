@@ -5,7 +5,7 @@ import SwiftUI
 struct PicnicApp: App {
     @State private var appState = AppState()
     @State private var photoLibrary = PhotoLibraryService()
-    private let modelContainer = PicnicStore.makeContainer()
+    private let modelContainer = PicnicStore.shared
 
     var body: some Scene {
         WindowGroup {

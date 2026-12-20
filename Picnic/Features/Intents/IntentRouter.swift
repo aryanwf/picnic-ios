@@ -71,8 +71,7 @@ final class IntentRouter {
     }
 
     func stats() -> Stats {
-        let container = modelContainer ?? PicnicStore.makeContainer()
-        let context = modelContainer != nil ? container.mainContext : ModelContext(container)
+        let context = (modelContainer ?? PicnicStore.shared).mainContext
         let events = (try? context.fetch(FetchDescriptor<CleanupEvent>())) ?? []
         let archived = context.assetRecords(withDecision: .archived)
         let streak = PicnicStats.load(from: context).currentStreak
