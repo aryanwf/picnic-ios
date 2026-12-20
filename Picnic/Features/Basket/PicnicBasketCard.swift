@@ -1,0 +1,99 @@
+import SwiftData
+import SwiftUI
+
+/// The Today hero: today's basket with progress and a Start button.
+struct PicnicBasketCard: View {
+    let basket: DayBasket?
+    let decided: Set<String>
+    let isBuilding: Bool
+    let canRead: Bool
+    var onStart: () -> Void
+
+    private var total: Int { basket?.assetIDs.count ?? 0 }
+    private var done: Int {
+        guard let basket else { return 0 }
+        return basket.assetIDs.filter { decided.contains($0) }.count
+    }
+    private var progress: Double { total == 0 ? 0 : Double(done) / Double(total) }
+    private var isComplete: Bool { total > 0 && done >= total }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.md) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    Text("Today's basket")
+                        .picnicLabel()
+                    Text(isComplete ? "Basket cleared" : "Picnic Basket")
+                        .font(PicnicFont.display(38, italic: isComplete))
+                        .foregroundStyle(PicnicColor.textPrimary)
+                    Text(subtitle)
+                        .font(PicnicFont.subheadline)
+                        .foregroundStyle(PicnicColor.textSecondary)
+                }
+                Spacer(minLength: Spacing.sm)
+                TabPolaroidStack(assetIDs: Array((basket?.assetIDs ?? []).prefix(3)), size: 58)
+            }
+
+            if total > 0 {
+                ProgressView(value: progress)
+                    .tint(PicnicColor.lime)
+                    .accessibilityLabel("\(done) of \(total) sorted")
+            }
+
+            HStack(spacing: Spacing.sm) {
+                Button(action: onStart) {
+                    Label(buttonTitle, systemImage: isComplete ? "arrow.counterclockwise" : "play.fill")
+                }
+                .buttonStyle(.picnicPrimary(fullWidth: false))
+                .disabled(basket == nil)
+
+                if basket != nil {
+                    NavigationLink {
+                        BasketView()
+                    } label: {
+                        Text("Peek inside")
+                    }
+                    .buttonStyle(.picnicSecondary(fullWidth: false))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Spacing.lg)
+        .background {
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [PicnicColor.violet.opacity(0.55), PicnicColor.aubergineMid.opacity(0.7)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay(alignment: .topTrailing) {
+                    Circle()
+                        .fill(RadialGradient(colors: [PicnicColor.lime.opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: 120))
+                        .frame(width: 240, height: 240)
+                        .offset(x: 80, y: -90)
+                        .allowsHitTesting(false)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                        .strokeBorder(PicnicColor.stroke, lineWidth: 1)
+                }
+        }
+    }
+
+    private var subtitle: String {
+        if !canRead { return "Allow photo access to pack your basket." }
+        if isBuilding && basket == nil { return "Packing today's basket..." }
+        guard basket != nil else { return "Nothing to pack yet. Take some photos!" }
+        if isComplete { return "All \(total) sorted. Come back tomorrow for a new one." }
+        let minutes = max(1, Int((Double(total - done) * 6 / 60).rounded()))
+        return "\(total - done) photos \u{00B7} about \(minutes) min"
+    }
+
+    private var buttonTitle: String {
+        if isComplete { return "Again" }
+        return done > 0 ? "Continue" : "Start"
+    }
+}
