@@ -37,7 +37,7 @@ final class IntentRouter {
         }
         switch action {
         case .shuffle:
-            appState.openDeck(.randomShuffle())
+            appState.present(.randomShuffle())
         case .basket:
             Task { await openBasket(appState) }
         }
@@ -48,15 +48,15 @@ final class IntentRouter {
     /// Opens today's basket (building it with `BasketService` if needed), or On This Day as a fallback.
     private func openBasket(_ appState: AppState) async {
         guard let container = modelContainer, let photos = photoLibrary else {
-            appState.openDeck(.onThisDay(Date()))
+            appState.present(.onThisDay(Date()))
             return
         }
         let context = container.mainContext
         if let basket = await BasketService.ensureTodaysBasket(context: context, photos: photos) {
             appState.selectedTab = .today
-            appState.openDeck(BasketService.deck(for: basket, decided: context.decidedAssetIDs()))
+            appState.present(BasketService.deck(for: basket, decided: context.decidedAssetIDs()))
         } else {
-            appState.openDeck(.onThisDay(Date()))
+            appState.present(.onThisDay(Date()))
         }
     }
 

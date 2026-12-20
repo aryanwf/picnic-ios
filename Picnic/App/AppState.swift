@@ -51,7 +51,32 @@ final class AppState {
     }
 
     func showSettings() {
+        activeDeck = nil
+        isArchivePresented = false
         isSettingsPresented = true
+    }
+
+    /// Opens a deck from outside the current screen (deep links, intents). Whatever modal is up is dismissed
+    /// first, because SwiftUI can't present the swiper over the Archive or Settings sheet.
+    func present(_ deck: DeckSource) {
+        dismissModals { $0.activeDeck = deck }
+    }
+
+    /// Dismisses the swiper and sheets, then runs `then` once they're gone.
+    private func dismissModals(then: @escaping (AppState) -> Void) {
+        let hadModal = activeDeck != nil || isArchivePresented || isSettingsPresented
+        activeDeck = nil
+        isArchivePresented = false
+        isSettingsPresented = false
+        guard hadModal else {
+            then(self)
+            return
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard let self else { return }
+            then(self)
+        }
     }
 
     /// Deep links:
@@ -66,23 +91,22 @@ final class AppState {
             guard let kind = parts.first else { return }
             let rest = parts.dropFirst().joined(separator: "/")
             switch kind {
-            case "onThisDay": openDeck(.onThisDay(Date()))
-            case "shuffle": openDeck(.randomShuffle())
-            case "screenshots": openDeck(.screenshots)
+            case "onThisDay": present(.onThisDay(Date()))
+            case "shuffle": present(.randomShuffle())
+            case "screenshots": present(.screenshots)
             case "month":
-                if let ym = YearMonth(key: rest) { openDeck(.month(ym)) }
+                if let ym = YearMonth(key: rest) { present(.month(ym)) }
             case "album":
-                if !rest.isEmpty { openDeck(.album(id: rest, title: "Album")) }
+                if !rest.isEmpty { present(.album(id: rest, title: "Album")) }
             default: break
             }
         case "archive":
-            showArchive()
+            dismissModals { $0.isArchivePresented = true }
         case "settings":
-            showSettings()
+            dismissModals { $0.isSettingsPresented = true }
         case "tab":
             if let name = parts.first, let tab = AppTab(rawValue: name) {
-                activeDeck = nil
-                selectedTab = tab
+                dismissModals { $0.selectedTab = tab }
             }
         default:
             break
