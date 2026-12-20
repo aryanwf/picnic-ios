@@ -60,6 +60,9 @@ struct RootView: View {
         .task {
             await DailyReminder.refreshScheduledContent()
         }
+        .task(id: photos.authorization) {
+            await ShrunkCopyBackfill.runIfNeeded(photos: photos, context: modelContext)
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 photos.refreshAuthorization()

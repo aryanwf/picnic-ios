@@ -65,7 +65,7 @@ final class VideoShrinkModel {
         player?.pause()
 
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Picnic-Shrink-\(UUID().uuidString)")
+            .appendingPathComponent(ShrunkCopy.filePrefix + UUID().uuidString)
             .appendingPathExtension("mov")
         session.outputURL = url
         session.outputFileType = .mov
