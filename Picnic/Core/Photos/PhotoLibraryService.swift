@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import Photos
+import PhotosUI
 import UIKit
 
 // MARK: - Value types
