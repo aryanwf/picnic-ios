@@ -397,11 +397,39 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
 
     // MARK: Sizes
 
-    /// On-disk size of an asset (sum of its resources). Reads resource metadata, so it may be slow in bulk.
+    /// On-disk size of an asset: the sum of all its resources. Reads resource metadata, so it may be slow in bulk.
     static func byteSize(of asset: PHAsset) -> Int64 {
-        PHAssetResource.assetResources(for: asset).reduce(Int64(0)) { total, resource in
-            total + ((resource.value(forKey: "fileSize") as? NSNumber)?.int64Value ?? 0)
+        sizeInfo(of: asset).bytes
+    }
+
+    /// Size and composition of an asset, i.e. what deleting it frees. Every resource counts: a Live Photo's
+    /// still and paired video, and for edited assets both the original and the rendered full-size copies
+    /// (plus the small adjustment data). Call it off the main thread; `AssetSizeProvider` caches it.
+    static func sizeInfo(of asset: PHAsset) -> AssetSize {
+        let resources = PHAssetResource.assetResources(for: asset)
+        var bytes: Int64 = 0
+        var hasPairedVideo = false
+        var isEdited = false
+        for resource in resources {
+            bytes += (resource.value(forKey: "fileSize") as? NSNumber)?.int64Value ?? 0
+            switch resource.type {
+            case .pairedVideo, .fullSizePairedVideo, .adjustmentBasePairedVideo:
+                hasPairedVideo = true
+            default:
+                break
+            }
+            switch resource.type {
+            case .fullSizePhoto, .fullSizeVideo, .fullSizePairedVideo, .adjustmentData:
+                isEdited = true
+            default:
+                break
+            }
         }
+        return AssetSize(
+            bytes: bytes,
+            isLivePhoto: hasPairedVideo || asset.mediaSubtypes.contains(.photoLive),
+            isEdited: isEdited
+        )
     }
 
     static func byteSize(of assets: [PHAsset]) -> Int64 {
