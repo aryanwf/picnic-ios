@@ -4,9 +4,11 @@ import SwiftUI
 import UIKit
 
 /// Full-screen viewer: pinch to zoom, drag to pan, double-tap to toggle zoom, swipe down to close.
-/// Videos play inline.
+/// Videos play inline, from `startTime` when the card was already playing; `onClose` gets the final position.
 struct PhotoZoomView: View {
     let asset: PHAsset
+    var startTime: CMTime? = nil
+    var onClose: ((CMTime) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Environment(PhotoLibraryService.self) private var photos
@@ -71,7 +73,13 @@ struct PhotoZoomView: View {
         .environment(\.colorScheme, .dark)
         .statusBarHidden()
         .onDisappear {
-            player?.pause()
+            if let player {
+                player.pause()
+                let time = player.currentTime()
+                if time.isValid && time.isNumeric {
+                    onClose?(time)
+                }
+            }
         }
     }
 
@@ -125,8 +133,8 @@ struct PhotoZoomView: View {
         if asset.isVideo {
             if let item = await playerItem() {
                 let newPlayer = AVPlayer(playerItem: item)
+                start(newPlayer)
                 player = newPlayer
-                newPlayer.play()
                 return
             }
         }
@@ -135,6 +143,14 @@ struct PhotoZoomView: View {
         if let sharp = await photos.image(for: asset, targetSize: pixels, contentMode: .aspectFit) {
             image = sharp
         }
+    }
+
+    /// Synchronous on purpose: it picks the completion-free `seek`, which is safe before the item is ready.
+    private func start(_ player: AVPlayer) {
+        if let startTime, startTime.isValid, startTime.isNumeric, CMTimeGetSeconds(startTime) > 0 {
+            player.seek(to: startTime, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+        player.play()
     }
 
     private func playerItem() async -> AVPlayerItem? {
