@@ -17,6 +17,7 @@ struct SwiperView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppSettings.Key.gentleMode) private var gentleMode = false
+    @AppStorage(AppSettings.Key.videoMuted) private var videoMuted = true
 
     @State private var model: SwiperModel
     @State private var autoplay = VideoAutoplayController()
@@ -66,6 +67,7 @@ struct SwiperView: View {
         .task {
             model.mutedTint = gentleMode
             autoplay.configure(manager: photos.imageManager)
+            autoplay.setMuted(videoMuted)
             await model.load(photos: photos, context: modelContext)
             syncAutoplay()
         }
@@ -77,6 +79,9 @@ struct SwiperView: View {
         }
         .onChange(of: model.current?.localIdentifier) { _, _ in
             syncAutoplay()
+        }
+        .onChange(of: videoMuted) { _, muted in
+            autoplay.setMuted(muted)
         }
         .onChange(of: summary != nil) { _, hasSummary in
             if hasSummary { autoplay.release() }
@@ -287,6 +292,12 @@ struct SwiperView: View {
                 .accessibilityAction(named: "Add to album") { albumItem = SwiperAssetItem(asset: asset) }
                 .accessibilityAction(named: "Undo") { undo() }
                 .accessibilityAction(named: "View full screen") { zoomItem = SwiperAssetItem(asset: asset) }
+                .accessibilityActions {
+                    if asset.isVideo {
+                        Button(autoplay.isUserPaused ? "Play" : "Pause") { autoplay.togglePause() }
+                        Button(videoMuted ? "Unmute" : "Mute") { videoMuted.toggle() }
+                    }
+                }
         } else {
             let peek = depth == 1 ? min(1, dragDistance / threshold) : 0
             let scale = depth == 1
