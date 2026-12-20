@@ -8,7 +8,7 @@ struct AssetInfoSheet: View {
     let asset: PHAsset
 
     @Environment(\.dismiss) private var dismiss
-    @State private var byteSize: Int64?
+    @State private var byteSize: AssetSize?
     @State private var fileName: String?
     @State private var placeName: String?
 
@@ -32,7 +32,7 @@ struct AssetInfoSheet: View {
 
                     GlassCard {
                         VStack(spacing: Spacing.sm) {
-                            row("Size", value: byteSize.map { ByteFormatter.string($0) } ?? "…", systemImage: "internaldrive")
+                            row("Size", value: sizeText, systemImage: "internaldrive")
                             Divider().overlay(PicnicColor.stroke)
                             row("Dimensions", value: "\(asset.pixelWidth) × \(asset.pixelHeight)", systemImage: "aspectratio")
                             Divider().overlay(PicnicColor.stroke)
@@ -100,6 +100,12 @@ struct AssetInfoSheet: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var sizeText: String {
+        guard let byteSize else { return "…" }
+        guard let hint = byteSize.hint else { return byteSize.text }
+        return "\(byteSize.text) · \(hint)"
+    }
+
     private var typeDescription: String {
         if asset.isVideo { return "Video · \(SwipeCardView.durationString(asset.duration))" }
         if asset.isLivePhoto { return "Live Photo" }
@@ -119,13 +125,10 @@ struct AssetInfoSheet: View {
 
     private func loadDetails() async {
         let target = asset
-        let details: (Int64, String?) = await Task.detached(priority: .userInitiated) { () -> (Int64, String?) in
-            let size = PhotoLibraryService.byteSize(of: target)
-            let name = PHAssetResource.assetResources(for: target).first?.originalFilename
-            return (size, name)
+        byteSize = await AssetSizeProvider.shared.size(of: target)
+        fileName = await Task.detached(priority: .userInitiated) { () -> String? in
+            PHAssetResource.assetResources(for: target).first?.originalFilename
         }.value
-        byteSize = details.0
-        fileName = details.1
 
         if let location = asset.location {
             let placemarks = try? await CLGeocoder().reverseGeocodeLocation(location)

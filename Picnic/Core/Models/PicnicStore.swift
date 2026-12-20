@@ -54,9 +54,10 @@ extension ModelContext {
     }
 
     /// Returns the existing record for `asset`, or inserts a new one filled from PhotoKit metadata.
-    /// The byte size is computed lazily: pass `computeSize: true` (it reads `PHAssetResource`s).
+    /// The byte size is computed lazily: pass `computeSize: true` (it reads `PHAssetResource`s), or pass
+    /// `knownByteSize` (for example from `AssetSizeProvider`) to store a size computed elsewhere without the slow read.
     @discardableResult
-    func upsertAssetRecord(for asset: PHAsset, computeSize: Bool = false) -> AssetRecord {
+    func upsertAssetRecord(for asset: PHAsset, computeSize: Bool = false, knownByteSize: Int64? = nil) -> AssetRecord {
         let record: AssetRecord
         if let existing = assetRecord(id: asset.localIdentifier) {
             record = existing
@@ -72,7 +73,9 @@ extension ModelContext {
             )
             insert(record)
         }
-        if computeSize && record.byteSize == 0 {
+        if let knownByteSize, knownByteSize > 0 {
+            record.byteSize = knownByteSize
+        } else if computeSize && record.byteSize == 0 {
             record.byteSize = PhotoLibraryService.byteSize(of: asset)
         }
         return record
@@ -80,8 +83,8 @@ extension ModelContext {
 
     /// Records a swipe decision. Archived assets get their byte size computed so archive totals are accurate.
     @discardableResult
-    func setDecision(_ decision: Decision, for asset: PHAsset) -> AssetRecord {
-        let record = upsertAssetRecord(for: asset, computeSize: decision == .archived)
+    func setDecision(_ decision: Decision, for asset: PHAsset, knownByteSize: Int64? = nil) -> AssetRecord {
+        let record = upsertAssetRecord(for: asset, computeSize: decision == .archived, knownByteSize: knownByteSize)
         record.decision = decision
         return record
     }
