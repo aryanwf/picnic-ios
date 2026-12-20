@@ -22,6 +22,11 @@ final class VideoAutoplayController {
     private(set) var activeID: String?
     /// Set once the active video's first frame is on screen (the poster can hide).
     private(set) var readyID: String?
+    /// iCloud download progress (0...1) by asset ID, only while a download runs.
+    private(set) var downloadProgress: [String: Double] = [:]
+
+    /// The current video plus the next two are kept ready.
+    static let cacheLimit = 3
 
     @ObservationIgnored private var manager: PHImageManager?
     @ObservationIgnored private var items: [String: AVPlayerItem] = [:]
@@ -74,14 +79,22 @@ final class VideoAutoplayController {
 
     // MARK: Deck updates
 
-    /// Makes `current` the playing card (if it is a video).
+    /// Makes `current` the playing card (if it is a video) and prefetches the next videos in `upcoming`.
+    /// Items and requests outside that window (at most `cacheLimit`) are dropped or cancelled.
     func update(current: PHAsset?, upcoming: [PHAsset]) {
-        let wanted: [PHAsset] = current.map { $0.isVideo ? [$0] : [] } ?? []
+        var wanted: [PHAsset] = []
+        if let current, current.isVideo {
+            wanted.append(current)
+        }
+        for asset in upcoming where asset.isVideo && wanted.count < Self.cacheLimit {
+            wanted.append(asset)
+        }
         let wantedIDs = Set(wanted.map(\.localIdentifier))
 
         for (id, task) in loads where !wantedIDs.contains(id) {
             task.cancel()
             loads[id] = nil
+            downloadProgress[id] = nil
         }
         for id in Array(items.keys) where !wantedIDs.contains(id) {
             items[id] = nil
@@ -132,6 +145,7 @@ final class VideoAutoplayController {
         for task in loads.values { task.cancel() }
         loads.removeAll()
         items.removeAll()
+        downloadProgress.removeAll()
         activeID = nil
         readyID = nil
         restoreAudioSession()
@@ -180,10 +194,21 @@ final class VideoAutoplayController {
     private func load(_ asset: PHAsset) {
         let id = asset.localIdentifier
         guard items[id] == nil, loads[id] == nil, let manager else { return }
+        let onProgress: @Sendable (Double) -> Void = { [weak self] fraction in
+            Task { @MainActor [weak self] in
+                self?.reportDownload(fraction, for: id)
+            }
+        }
         loads[id] = Task { [weak self] in
-            let item = await VideoAutoplayController.requestPlayerItem(for: asset, manager: manager, allowsNetwork: true)
+            let item = await VideoAutoplayController.requestPlayerItem(
+                for: asset,
+                manager: manager,
+                allowsNetwork: true,
+                onProgress: onProgress
+            )
             guard !Task.isCancelled, let self else { return }
             self.loads[id] = nil
+            self.downloadProgress[id] = nil
             guard let item else { return }
             self.items[id] = item
             if self.activeID == id, self.player.currentItem == nil {
@@ -191,6 +216,12 @@ final class VideoAutoplayController {
                 self.updatePlayback()
             }
         }
+    }
+
+    private func reportDownload(_ fraction: Double, for id: String) {
+        // Late callbacks after the item arrived or the request was cancelled are ignored.
+        guard loads[id] != nil else { return }
+        downloadProgress[id] = max(0, min(1, fraction))
     }
 
     // MARK: Audio session
@@ -221,12 +252,16 @@ final class VideoAutoplayController {
     nonisolated private static func requestPlayerItem(
         for asset: PHAsset,
         manager: PHImageManager,
-        allowsNetwork: Bool
+        allowsNetwork: Bool,
+        onProgress: @escaping @Sendable (Double) -> Void
     ) async -> AVPlayerItem? {
         let options = PHVideoRequestOptions()
         options.isNetworkAccessAllowed = allowsNetwork
         options.deliveryMode = .automatic
         options.version = .current
+        options.progressHandler = { progress, _, _, _ in
+            onProgress(progress)
+        }
 
         let request = PlayerItemRequest()
         return await withTaskCancellationHandler {

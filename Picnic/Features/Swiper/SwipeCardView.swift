@@ -36,6 +36,10 @@ struct SwipeCardView: View {
 
                 if let autoplay, asset.isVideo {
                     inlineVideo(autoplay, size: proxy.size)
+                    if let fraction = autoplay.downloadProgress[asset.localIdentifier],
+                       !autoplay.isShowingVideo(for: asset.localIdentifier) {
+                        downloadRing(fraction)
+                    }
                 }
 
                 scrim
@@ -79,6 +83,17 @@ struct SwipeCardView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isShowing)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// Shown while an iCloud video downloads.
+    private func downloadRing(_ fraction: Double) -> some View {
+        ProgressRing(progress: max(0.03, fraction), lineWidth: 3, tint: .white, track: .white.opacity(0.25))
+            .frame(width: 26, height: 26)
+            .padding(10)
+            .glassCircle()
+            .environment(\.colorScheme, .dark)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private var scrim: some View {
