@@ -29,6 +29,8 @@ final class VideoAutoplayController {
     private(set) var isMuted = true
     /// Playback position of the active video, 0...1.
     private(set) var playbackProgress: Double = 0
+    /// The Settings choice. `.off` releases everything.
+    private(set) var mode: VideoAutoplayMode = .on
 
     /// The current video plus the next two are kept ready.
     static let cacheLimit = 3
@@ -71,6 +73,23 @@ final class VideoAutoplayController {
         self.manager = manager
     }
 
+    func setMode(_ newMode: VideoAutoplayMode) {
+        guard newMode != mode else { return }
+        mode = newMode
+        if newMode == .off {
+            release()
+        }
+    }
+
+    /// iCloud downloads are allowed with `.on`, and with `.wifiOnly` unless the network is cellular or constrained.
+    var allowsNetworkAccess: Bool {
+        switch mode {
+        case .on: return true
+        case .wifiOnly: return !NetworkMonitor.shared.isExpensive
+        case .off: return false
+        }
+    }
+
     // MARK: Queries
 
     /// The shared player, but only for the card that owns it.
@@ -100,6 +119,10 @@ final class VideoAutoplayController {
     /// Makes `current` the playing card (if it is a video) and prefetches the next videos in `upcoming`.
     /// Items and requests outside that window (at most `cacheLimit`) are dropped or cancelled.
     func update(current: PHAsset?, upcoming: [PHAsset]) {
+        guard mode != .off else {
+            release()
+            return
+        }
         var wanted: [PHAsset] = []
         if let current, current.isVideo {
             wanted.append(current)
@@ -236,6 +259,7 @@ final class VideoAutoplayController {
     private func load(_ asset: PHAsset) {
         let id = asset.localIdentifier
         guard items[id] == nil, loads[id] == nil, let manager else { return }
+        let allowsNetwork = allowsNetworkAccess
         let onProgress: @Sendable (Double) -> Void = { [weak self] fraction in
             Task { @MainActor [weak self] in
                 self?.reportDownload(fraction, for: id)
@@ -245,7 +269,7 @@ final class VideoAutoplayController {
             let item = await VideoAutoplayController.requestPlayerItem(
                 for: asset,
                 manager: manager,
-                allowsNetwork: true,
+                allowsNetwork: allowsNetwork,
                 onProgress: onProgress
             )
             guard !Task.isCancelled, let self else { return }

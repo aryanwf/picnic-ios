@@ -12,6 +12,28 @@ enum AppSettings {
         static let smartAnalysisEnabled = "settings.smartAnalysisEnabled"
         /// Inline swiper videos play without sound (default true), toggled from the card.
         static let videoMuted = "settings.videoMuted"
+        /// `VideoAutoplayMode` raw value (default `.on`).
+        static let videoAutoplay = "settings.videoAutoplay"
+    }
+}
+
+/// Whether swiper videos (and Live Photos) play by themselves on the top card.
+/// Stored as its raw value under `AppSettings.Key.videoAutoplay`.
+enum VideoAutoplayMode: String, CaseIterable, Identifiable {
+    case on, wifiOnly, off
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .on: return "On"
+        case .wifiOnly: return "On Wi-Fi only"
+        case .off: return "Off"
+        }
+    }
+
+    init(storedValue: String) {
+        self = VideoAutoplayMode(rawValue: storedValue) ?? .on
     }
 }
 
