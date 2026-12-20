@@ -19,6 +19,7 @@ struct SwiperView: View {
     @AppStorage(AppSettings.Key.gentleMode) private var gentleMode = false
     @AppStorage(AppSettings.Key.videoMuted) private var videoMuted = true
     @AppStorage(AppSettings.Key.videoAutoplay) private var autoplayRaw = VideoAutoplayMode.on.rawValue
+    @AppStorage(AppSettings.Key.showFileSizes) private var showFileSizes = true
 
     @State private var model: SwiperModel
     @State private var autoplay = VideoAutoplayController()
@@ -270,7 +271,9 @@ struct SwiperView: View {
             threshold: threshold,
             showsStamps: isTop,
             autoplay: isTop && autoplayMode != .off ? autoplay : nil,
-            reduceMotion: reduceMotion
+            reduceMotion: reduceMotion,
+            showsSize: isTop && showFileSizes,
+            size: AssetSizeProvider.shared.size(for: asset.localIdentifier)
         )
         .frame(width: size.width, height: size.height)
 

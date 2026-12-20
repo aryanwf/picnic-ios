@@ -92,6 +92,8 @@ final class SwiperModel {
     @ObservationIgnored private var tints: [String: Color] = [:]
     @ObservationIgnored private var finishedStats: SessionSummaryStats?
     @ObservationIgnored private var hasLoaded = false
+    /// Assets whose cached size was already copied into their AssetRecord (or found there).
+    @ObservationIgnored private var persistedSizeIDs: Set<String> = []
 
     /// How many cards are rendered in the stack.
     static let visibleCount = 3
@@ -178,7 +180,11 @@ final class SwiperModel {
         let previousDecision = existing?.decision ?? .undecided
         let previousDecidedAt = existing?.decidedAt
 
-        let record = context.setDecision(action.decision, for: asset)
+        let record = context.setDecision(
+            action.decision,
+            for: asset,
+            knownByteSize: AssetSizeProvider.shared.size(for: id)?.bytes
+        )
         let bytes: Int64 = action == .archive ? record.byteSize : 0
 
         history.append(SwipeStep(
@@ -368,6 +374,26 @@ final class SwiperModel {
             loadImage(for: asset)
         }
         updateTint()
+        loadSizes(for: window)
+    }
+
+    /// Computes sizes for the current card and the next few in the background (the pills read them from
+    /// AssetSizeProvider), and stores them in existing records that have no size yet.
+    private func loadSizes(for window: [PHAsset]) {
+        let provider = AssetSizeProvider.shared
+        provider.prefetch(window)
+        let pending = window.filter { !persistedSizeIDs.contains($0.localIdentifier) }
+        guard !pending.isEmpty else { return }
+        persistedSizeIDs.formUnion(pending.map { $0.localIdentifier })
+        Task { [weak self] in
+            for asset in pending {
+                let size = await provider.size(of: asset)
+                guard let self, let context = self.context else { return }
+                if size.bytes > 0, let record = context.assetRecord(id: asset.localIdentifier), record.byteSize == 0 {
+                    record.byteSize = size.bytes
+                }
+            }
+        }
     }
 
     func stopCaching() {
@@ -436,6 +462,9 @@ final class SwiperModel {
         }
         if let date = asset.creationDate {
             parts.append(date.formatted(date: .long, time: .omitted))
+        }
+        if let size = AssetSizeProvider.shared.size(for: asset.localIdentifier) {
+            parts.append(size.spokenText)
         }
         if isFavorite(asset) {
             parts.append("Favorite")

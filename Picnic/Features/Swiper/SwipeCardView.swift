@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// One full-bleed photo card: image, bottom scrim with date, media badges, and (on the top card)
-/// KEEP / ARCHIVE / LATER stamps plus an edge glow that grow with the drag.
+/// a size pill plus KEEP / ARCHIVE / LATER stamps and an edge glow that grow with the drag.
 struct SwipeCardView: View {
     let asset: PHAsset
     let image: UIImage?
@@ -16,6 +16,9 @@ struct SwipeCardView: View {
     /// Set only on the top card when videos autoplay (Live Photos then play their motion once too).
     var autoplay: VideoAutoplayController? = nil
     var reduceMotion: Bool = false
+    /// Set on the top card to show the size pill above the date. A nil size shows the placeholder.
+    var showsSize: Bool = false
+    var size: AssetSize? = nil
 
     @Environment(\.displayScale) private var displayScale
 
@@ -128,6 +131,11 @@ struct SwipeCardView: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if showsSize {
+                SizePill(text: size?.text, hint: size?.hint)
+                    .padding(.bottom, 4)
+                    .accessibilityHidden(true)
+            }
             if let date = asset.creationDate {
                 Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                     .font(PicnicFont.display(30, italic: true, relativeTo: .title))
@@ -192,7 +200,7 @@ struct SwipeCardView: View {
                 .padding(.trailing, 28)
             stamp(.later, rotation: 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, 120)
+                .padding(.bottom, showsSize ? 150 : 120)
         }
         .allowsHitTesting(false)
     }
