@@ -30,7 +30,7 @@ struct UpdateBanner: View {
                     .font(PicnicFont.headline)
                     .foregroundStyle(PicnicColor.textPrimary)
                 if let preview = manifest.noteLines.first {
-                    Text(preview)
+                    Text(UpdateManifest.markdown(preview))
                         .font(PicnicFont.footnote)
                         .foregroundStyle(PicnicColor.textSecondary)
                         .lineLimit(2)
