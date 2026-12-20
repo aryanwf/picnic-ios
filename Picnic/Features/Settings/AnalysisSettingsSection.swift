@@ -51,7 +51,7 @@ struct AnalysisSettingsSection: View {
             Text("Smart analysis")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Finds blurry shots, duplicates and documents on your iPhone. Nothing is uploaded.")
+                Text("Finds blurry shots, duplicates and documents on your iPhone while Picnic is open, and picks up where it left off next time. Nothing is uploaded.")
                 Text("People groups faces that look alike so you can sort photos of someone. Face data is made and kept only on this iPhone, never shared or used for anything else. Off by default.")
                 if let message {
                     Text(message)

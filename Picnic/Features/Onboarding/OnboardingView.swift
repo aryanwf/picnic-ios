@@ -162,7 +162,7 @@ struct OnboardingView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Label("Smart analysis", systemImage: "sparkles")
                             .font(PicnicFont.headline)
-                        Text("Finds blurry shots and duplicates on device while charging.")
+                        Text("Finds blurry shots and duplicates on device while Picnic is open.")
                             .font(PicnicFont.caption)
                             .foregroundStyle(PicnicColor.textSecondary)
                     }
