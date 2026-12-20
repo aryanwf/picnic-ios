@@ -2,9 +2,9 @@
 
 **Sort your life out, one swipe at a time.**
 
-Picnic is a native SwiftUI remake of [picnic.photos](https://picnic.photos). It turns cleaning up your camera roll into a quick daily game: swipe right to keep a photo, swipe left to archive it, and empty the Archive when you're ready to free the space. Everything happens on your iPhone. There are no ads, no swipe caps, no paywall and no tracking, and features the original sells as "Super Picnic" (albums, Compare, unlimited swipes) are free.
+Picnic is a calm, native SwiftUI photo library cleaner for iPhone, inspired by [Picnic](https://picnic.photos). It turns cleaning up your camera roll into a quick daily game: swipe right to keep a photo, swipe left to archive it, and empty the Archive when you're ready to free the space. Everything happens on your iPhone. There are no ads, no swipe caps, no paywall and no tracking, and every feature, albums and Compare included, is free.
 
-The remake keeps the original's look (near-black, acid lime, violet glows, an editorial serif) and adds a set of on-device smart features: auto-built cleanup decks, a Best Shot picker, search by what's in a photo, face grouping, a trip map, shareable cards, slideshow reels, video shrinking, a growing garden with achievements, Siri shortcuts and an in-app updater for LiveContainer.
+It has a dark, editorial look (near-black, acid lime, violet glows, a serif for the big moments) and a set of on-device smart features: auto-built cleanup decks, a Best Shot picker, search by what's in a photo, face grouping, a trip map, shareable cards, slideshow reels, video shrinking, a growing garden with achievements, Siri shortcuts and an in-app updater for LiveContainer.
 
 - iOS 17+, iPhone only, portrait. SwiftUI, SwiftData, PhotoKit, Vision, AVFoundation, MapKit, App Intents.
 - No third-party dependencies.
@@ -13,8 +13,8 @@ The remake keeps the original's look (near-black, acid lime, violet glows, an ed
 ## Contents
 
 - [Features](#features)
-  - [From the original](#from-the-original)
-  - [New in this remake](#new-in-this-remake)
+  - [Core features](#core-features)
+  - [Beyond the basics](#beyond-the-basics)
 - [Design system: "Midnight Picnic"](#design-system-midnight-picnic)
 - [Privacy](#privacy)
 - [Requirements](#requirements)
@@ -29,7 +29,7 @@ The remake keeps the original's look (near-black, acid lime, violet glows, an ed
 
 The app has three tabs: **Today** (the daily basket, this week's count, space freed, goal ring, On This Day and quick decks), **Explore** (Smart Stacks, Search, Memory Map, People, months and albums) and **Me** (Garden, stats, achievements, creative tools and Settings). Any deck opens in the full-screen swiper.
 
-### From the original
+### Core features
 
 | Feature | How it works here |
 |---|---|
@@ -45,9 +45,9 @@ The app has three tabs: **Today** (the daily basket, this week's count, space fr
 | **Daily reminder** | A daily goal (10, 25, 50 or 100 photos) and an optional notification at a time you pick. |
 | **Onboarding "years in photos"** | Welcome, privacy promise, photo access (with a limited-access path), an animated per-year reveal of your library, then the daily ritual setup. |
 
-What's deliberately gone: swipe caps, ads, subscriptions and tracking.
+There are no swipe caps, ads, subscriptions or tracking.
 
-### New in this remake
+### Beyond the basics
 
 All of these run on the device. Vision work happens in a background engine (`Core/Analysis/AnalysisEngine.swift`) that walks the library newest first while the app is open, slows down in Low Power Mode or when the phone gets warm, resumes where it stopped, and can be turned off in Settings → Smart Stacks.
 
@@ -258,4 +258,4 @@ Conventions:
 
 Instrument Serif and Instrument Sans are bundled under the SIL Open Font License 1.1 (see `Picnic/Resources/Fonts/OFL-*.txt` and Settings → Acknowledgements).
 
-"Picnic" and picnic.photos belong to their respective owners. This is an independent remake for personal use.
+This is an independent personal project with no affiliation to Picnic Ventures Ltd. "Picnic" and picnic.photos belong to their respective owners.
