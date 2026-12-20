@@ -14,6 +14,8 @@ enum AppSettings {
         static let videoMuted = "settings.videoMuted"
         /// `VideoAutoplayMode` raw value (default `.on`).
         static let videoAutoplay = "settings.videoAutoplay"
+        /// Size pills on swipe cards, the full-screen viewer and thumbnails (default true).
+        static let showFileSizes = "settings.showFileSizes"
     }
 }
 
