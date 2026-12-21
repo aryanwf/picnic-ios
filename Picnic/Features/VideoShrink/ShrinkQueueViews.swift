@@ -328,7 +328,8 @@ struct ShrinkBatchSheet: View {
                     systemImage: "icloud.and.arrow.down"
                 )
             }
-            Label("Each copy keeps the video's date, location and favorite. You decide what happens to the originals at the end.", systemImage: "checkmark.shield")
+            ShrinkPreservedNote()
+            Label("You decide what happens to the originals at the end.", systemImage: "checkmark.shield")
         }
         .font(PicnicFont.footnote)
         .foregroundStyle(PicnicColor.textSecondary)

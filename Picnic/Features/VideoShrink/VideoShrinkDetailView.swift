@@ -356,6 +356,8 @@ struct VideoShrinkDetailView: View {
                 }
                 .buttonStyle(.picnicPrimary)
                 .disabled(model.avAsset == nil || isQueued)
+                ShrinkPreservedNote()
+                    .frame(maxWidth: .infinity)
                 if isQueued {
                     Text("This video is already in the shrink queue.")
                         .font(PicnicFont.footnote)
