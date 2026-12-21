@@ -1,5 +1,7 @@
 import AVFoundation
+import CoreLocation
 import Foundation
+import OSLog
 import Photos
 import SwiftData
 
@@ -308,23 +310,102 @@ enum VideoShrinkService {
         return ShrinkMetadata.exportItems(from: entries, library: library)
     }
 
-    /// Saves the video as a new asset with the original's date, location and favorite flag.
+    /// Saves the video as a new asset with the original's date, location (the full `CLLocation`: altitude, course,
+    /// speed and timestamp included), favorite and hidden state, in the same albums as the original.
     /// Returns the new asset's `localIdentifier` (nil if Photos didn't report one).
+    ///
+    /// A Photos change block is all or nothing, so if adding to an album sinks the save, the copy is saved again
+    /// without albums (date, location, favorite and hidden still set), then added to each album on its own.
     static func saveCopy(at url: URL, like original: PHAsset) async throws -> String? {
-        let date = original.creationDate
-        let location = original.location
-        let favorite = original.isFavorite
+        let attributes = ShrinkCopyAttributes(original)
+        let albums = editableAlbums(containing: original)
+        do {
+            return try await createCopy(at: url, attributes: attributes, albums: albums)
+        } catch {
+            guard !albums.isEmpty else { throw error }
+            shrinkLog.error("Saving the copy into \(albums.count) album(s) failed (\(error.localizedDescription, privacy: .public)), saving without albums")
+            let copyID = try await createCopy(at: url, attributes: attributes, albums: [])
+            if let copyID {
+                await addToAlbums(copyID, albums: albums)
+            }
+            return copyID
+        }
+    }
+
+    /// The original's user albums that can take new items (not smart, shared or synced albums).
+    static func editableAlbums(containing asset: PHAsset) -> [PHAssetCollection] {
+        let collections = PHAssetCollection.fetchAssetCollectionsContaining(asset, with: .album, options: nil)
+        var albums: [PHAssetCollection] = []
+        collections.enumerateObjects { collection, _, _ in
+            if collection.canPerform(.addContent) {
+                albums.append(collection)
+            }
+        }
+        return albums
+    }
+
+    private static func createCopy(at url: URL, attributes: ShrinkCopyAttributes, albums: [PHAssetCollection]) async throws -> String? {
         let created = CreatedIdentifier()
         try await PHPhotoLibrary.shared().performChanges {
             guard let request = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url) else { return }
-            request.creationDate = date
-            request.location = location
-            request.isFavorite = favorite
-            created.value = request.placeholderForCreatedAsset?.localIdentifier
+            created.requested = true
+            attributes.apply(to: request)
+            guard let placeholder = request.placeholderForCreatedAsset else { return }
+            created.value = placeholder.localIdentifier
+            for album in albums {
+                PHAssetCollectionChangeRequest(for: album)?.addAssets([placeholder] as NSArray)
+            }
         }
+        guard created.requested else { throw SaveCopyError.rejected }
         return created.value
     }
+
+    /// Best effort, one album at a time, so one that refuses doesn't keep the copy out of the others.
+    private static func addToAlbums(_ copyID: String, albums: [PHAssetCollection]) async {
+        guard let copy = PHAsset.fetchAssets(withLocalIdentifiers: [copyID], options: nil).firstObject else { return }
+        for album in albums {
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAssetCollectionChangeRequest(for: album)?.addAssets([copy] as NSArray)
+                }
+            } catch {
+                shrinkLog.error("Couldn't add the copy to an album: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
 }
+
+/// What a shrunk copy takes over from its original in Photos.
+struct ShrinkCopyAttributes: @unchecked Sendable {
+    let creationDate: Date?
+    let location: CLLocation?
+    let isFavorite: Bool
+    let isHidden: Bool
+
+    init(_ original: PHAsset) {
+        creationDate = original.creationDate
+        location = original.location
+        isFavorite = original.isFavorite
+        isHidden = original.isHidden
+    }
+
+    func apply(to request: PHAssetChangeRequest) {
+        request.creationDate = creationDate
+        request.location = location
+        request.isFavorite = isFavorite
+        request.isHidden = isHidden
+    }
+}
+
+private enum SaveCopyError: LocalizedError {
+    case rejected
+
+    var errorDescription: String? {
+        "Photos didn't accept the new file."
+    }
+}
+
+let shrinkLog = Logger(subsystem: "com.aryanwf.picnic", category: "VideoShrink")
 
 /// The one shrink code path. The detail screen (custom preset and trim) and the batch queue (one-tap and
 /// "Shrink all") both export through `shrink` and store the result through `record`, so a copy is always saved
@@ -465,4 +546,5 @@ enum ShrinkPipeline {
 /// Carries the placeholder ID out of the `performChanges` block, which runs on Photos' own queue.
 private final class CreatedIdentifier: @unchecked Sendable {
     var value: String?
+    var requested = false
 }
