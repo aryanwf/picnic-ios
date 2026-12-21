@@ -370,7 +370,7 @@ struct VideoShrinkDetailView: View {
     private func recordShrink() {
         guard let original = model.asset else { return }
         if let copyID = model.savedCopyID {
-            modelContext.recordShrunkCopy(copyID: copyID, of: original, bytes: model.savedBytes ?? 0)
+            modelContext.recordShrunkCopy(copyID: copyID, of: original, bytes: model.savedBytes ?? 0, originalBytes: item.bytes)
         }
         // Kept unless the user archives it from the dialog or the button below ("Keep both" changes nothing).
         modelContext.markOriginalReviewedAfterShrink(original)
