@@ -23,6 +23,16 @@ struct TodayView: View {
     @State private var basketAvailability: (ids: [String], available: Set<String>)?
 
     private var progress: MonthProgressModel { MonthProgressModel.shared }
+    private var shrinkLibrary: ShrinkLibraryModel { ShrinkLibraryModel.shared }
+
+    /// Only when shrinking would make a real difference (a big win and at least 200 MB in total).
+    private var showsShrinkTeaser: Bool {
+        photos.authorization.canRead
+            && shrinkLibrary.hasLoaded
+            && shrinkLibrary.bigWinCount > 0
+            && shrinkLibrary.potentialSavings >= 200_000_000
+            && !ShrinkQueue.shared.isRunning
+    }
 
     private var todaysBasket: DayBasket? {
         baskets.first { Calendar.current.isDateInToday($0.day) }
@@ -101,6 +111,13 @@ struct TodayView: View {
                         oldestYearsAgo: onThisDay.yearsBack
                     ) {
                         appState.openDeck(.onThisDay(Date()))
+                    }
+
+                    if showsShrinkTeaser {
+                        ShrinkTeaserCard(potentialSavings: shrinkLibrary.potentialSavings) {
+                            Haptics.selection()
+                            appState.selectedTab = .shrink
+                        }
                     }
 
                     SectionHeader("Quick decks")

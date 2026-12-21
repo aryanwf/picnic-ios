@@ -193,6 +193,49 @@ struct ShrinkAllTidyCard: View {
     }
 }
 
+/// A quiet one-line nudge on Today: "Your videos could free ≈ X  Shrink →".
+struct ShrinkTeaserCard: View {
+    let potentialSavings: Int64
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.sm) {
+                Image(systemName: AppTab.shrinkSymbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(PicnicColor.lavender)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(PicnicColor.lavender.opacity(0.14)))
+                Text("Your videos could free ≈ \(ByteFormatter.string(potentialSavings))")
+                    .font(PicnicFont.subheadline)
+                    .foregroundStyle(PicnicColor.textPrimary)
+                    .monospacedDigit()
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Spacing.xs)
+                HStack(spacing: 4) {
+                    Text("Shrink")
+                    Image(systemName: "arrow.right")
+                }
+                .font(PicnicFont.subheadline.weight(.semibold))
+                .foregroundStyle(PicnicColor.lime)
+                .lineLimit(1)
+                .fixedSize()
+            }
+            .padding(.horizontal, Spacing.md)
+            .padding(.vertical, Spacing.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassBackground(cornerRadius: Radius.sm)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Your videos could free about \(ByteFormatter.spoken(potentialSavings))")
+        .accessibilityHint("Opens the Shrink tab.")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
 /// VoiceOver phrasing shared by the rows and cards.
 enum ShrinkA11y {
     static func label(for item: ShrinkVideoItem, traits: ShrinkTraits? = nil) -> String {
