@@ -3,7 +3,7 @@ import Observation
 
 /// Root tabs.
 enum AppTab: String, Hashable, CaseIterable, Identifiable {
-    case today, explore, me
+    case today, explore, shrink, me
 
     var id: String { rawValue }
 
@@ -11,6 +11,7 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
         switch self {
         case .today: return "Today"
         case .explore: return "Explore"
+        case .shrink: return "Shrink"
         case .me: return "Me"
         }
     }
@@ -19,9 +20,13 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
         switch self {
         case .today: return "sun.horizon"
         case .explore: return "safari"
+        case .shrink: return AppTab.shrinkSymbol
         case .me: return "person.crop.circle"
         }
     }
+
+    /// The Shrink symbol, also used by its buttons, the Me row, the Today teaser and the shortcut.
+    static let shrinkSymbol = "arrow.down.right.and.arrow.up.left"
 }
 
 /// App-wide navigation state. Inject it with `.environment(appState)` and read it with
@@ -62,6 +67,11 @@ final class AppState {
         dismissModals { $0.activeDeck = deck }
     }
 
+    /// Switches to a tab from outside it (deep links, intents, teaser cards), dismissing whatever modal is up.
+    func show(_ tab: AppTab) {
+        dismissModals { $0.selectedTab = tab }
+    }
+
     /// Dismisses the swiper and sheets, then runs `then` once they're gone.
     private func dismissModals(then: @escaping (AppState) -> Void) {
         let hadModal = activeDeck != nil || isArchivePresented || isSettingsPresented
@@ -82,7 +92,7 @@ final class AppState {
     /// Deep links:
     /// `picnic://deck/onThisDay`, `picnic://deck/shuffle`, `picnic://deck/screenshots`,
     /// `picnic://deck/month/2021-07`, `picnic://deck/album/<localIdentifier>`,
-    /// `picnic://archive`, `picnic://tab/<today|explore|me>`, `picnic://settings`.
+    /// `picnic://archive`, `picnic://tab/<today|explore|shrink|me>`, `picnic://settings`.
     func handle(url: URL) {
         guard url.scheme == "picnic", let host = url.host else { return }
         let parts = url.pathComponents.filter { $0 != "/" }
@@ -106,7 +116,7 @@ final class AppState {
             dismissModals { $0.isSettingsPresented = true }
         case "tab":
             if let name = parts.first, let tab = AppTab(rawValue: name) {
-                dismissModals { $0.selectedTab = tab }
+                show(tab)
             }
         default:
             break

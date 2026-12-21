@@ -367,6 +367,7 @@ struct VideoShrinkDetailView: View {
     /// the user archives it from the dialog or the button below; "Keep both" changes nothing).
     private func recordShrink(_ outcome: ShrinkOutcome) {
         ShrinkPipeline.record(outcome, context: modelContext)
+        ShrinkLibraryModel.shared.markShrunk(item.id)
     }
 
     private func archiveOriginal() {
