@@ -62,6 +62,7 @@ struct RootView: View {
         }
         .task(id: photos.authorization) {
             await ShrunkCopyBackfill.runIfNeeded(photos: photos, context: modelContext)
+            await ShrunkCopyRepair.runIfNeeded(photos: photos, context: modelContext)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
