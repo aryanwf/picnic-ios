@@ -138,6 +138,13 @@ struct ShrinkTabView: View {
                         .padding(.bottom, Spacing.sm)
                 }
 
+                if !library.biggestWins.isEmpty && !isSelecting {
+                    biggestWinsSection
+                }
+                if !library.recent.isEmpty && !isSelecting {
+                    recentSection
+                }
+
                 allVideosSection
                 hiddenFootnote
             }
@@ -152,6 +159,82 @@ struct ShrinkTabView: View {
         .refreshable {
             await library.refresh(photos: photos, context: modelContext, force: true)
         }
+    }
+
+    // MARK: Biggest wins
+
+    /// Everything over the big-win threshold, biggest saving first (or the cards shown, when none is that big).
+    private var shrinkAllBatch: [ShrinkVideoItem] {
+        let big = library.items.filter(\.isBigWin).sorted { $0.estimatedSaving > $1.estimatedSaving }
+        return big.isEmpty ? library.biggestWins : big
+    }
+
+    private var biggestWinsSection: some View {
+        let wins = library.biggestWins
+        let batch = shrinkAllBatch.filter { !queue.contains($0.id) }
+        let batchSaving = batch.reduce(Int64(0)) { $0 + $1.estimatedSaving }
+        return VStack(alignment: .leading, spacing: Spacing.sm) {
+            SectionHeader(title: "Biggest wins") {
+                Text("Tap a video for quality and trim")
+                    .font(PicnicFont.caption)
+                    .foregroundStyle(PicnicColor.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: Spacing.sm) {
+                    ForEach(wins) { item in
+                        ShrinkWinCard(
+                            item: item,
+                            traits: library.traits[item.id],
+                            state: queue.state(for: item.id)
+                        ) {
+                            Haptics.impact(.medium)
+                            queue.enqueue([item], preset: .recommended, context: modelContext)
+                        }
+                        .containerRelativeFrame(.horizontal) { length, _ in length * 0.86 }
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .contentMargins(.horizontal, Spacing.screen, for: .scrollContent)
+            .padding(.horizontal, -Spacing.screen)
+
+            if batch.count > 1 {
+                Button {
+                    route = .batch(ShrinkBatchRequest(items: batch))
+                } label: {
+                    Label(
+                        "Shrink all \(batch.count) · ≈ \(ByteFormatter.string(batchSaving))",
+                        systemImage: "square.stack.3d.down.right"
+                    )
+                    .monospacedDigit()
+                }
+                .buttonStyle(.picnicSecondary)
+                .accessibilityLabel("Shrink all \(batch.count) biggest wins, saves about \(ByteFormatter.spoken(batchSaving))")
+            }
+        }
+        .padding(.bottom, Spacing.md)
+    }
+
+    private var recentSection: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            SectionHeader("Recently recorded")
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: Spacing.sm) {
+                    ForEach(library.recent) { item in
+                        ShrinkCompactCard(item: item, traits: library.traits[item.id])
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .contentMargins(.horizontal, Spacing.screen, for: .scrollContent)
+            .padding(.horizontal, -Spacing.screen)
+        }
+        .padding(.bottom, Spacing.md)
     }
 
     // MARK: All videos
