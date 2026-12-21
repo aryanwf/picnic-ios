@@ -16,8 +16,9 @@ enum ShrunkCopy {
 
 extension ModelContext {
     /// Stores a freshly saved shrink copy as kept, linked to `original`, with the original's favorite mirrored.
+    /// `originalBytes` is the original's size, so the record can remember how much the shrink saved.
     @discardableResult
-    func recordShrunkCopy(copyID: String, of original: PHAsset, bytes: Int64) -> AssetRecord {
+    func recordShrunkCopy(copyID: String, of original: PHAsset, bytes: Int64, originalBytes: Int64? = nil) -> AssetRecord {
         let record: AssetRecord
         if let copy = PHAsset.fetchAssets(withLocalIdentifiers: [copyID], options: nil).firstObject {
             record = upsertAssetRecord(for: copy, knownByteSize: bytes)
@@ -37,6 +38,9 @@ extension ModelContext {
         }
         record.decision = .kept
         record.shrunkFromAssetID = original.localIdentifier
+        if let originalBytes, originalBytes > 0, bytes > 0 {
+            record.shrinkSavedBytes = max(0, originalBytes - bytes)
+        }
         if original.isFavorite || assetRecord(id: original.localIdentifier)?.isFavorite == true {
             record.isFavorite = true
         }
@@ -54,7 +58,28 @@ extension ModelContext {
 
     /// IDs of the assets known to be shrink copies.
     func shrunkCopyIDs() -> Set<String> {
+        Set(shrunkCopyRecords().map(\.assetID))
+    }
+
+    /// IDs of the originals that already have a shrink copy.
+    func shrunkOriginalIDs() -> Set<String> {
+        Set(shrunkCopyRecords().compactMap(\.shrunkFromAssetID).filter { !$0.isEmpty })
+    }
+
+    /// Total bytes saved by every shrink so far.
+    func totalShrinkSavedBytes() -> Int64 {
+        shrunkCopyRecords().shrinkSavedTotal
+    }
+
+    private func shrunkCopyRecords() -> [AssetRecord] {
         let descriptor = FetchDescriptor<AssetRecord>(predicate: #Predicate<AssetRecord> { $0.shrunkFromAssetID != nil })
-        return Set(((try? fetch(descriptor)) ?? []).map(\.assetID))
+        return (try? fetch(descriptor)) ?? []
+    }
+}
+
+extension Sequence where Element == AssetRecord {
+    /// Sum of `shrinkSavedBytes` (copies from before it was tracked count as 0).
+    var shrinkSavedTotal: Int64 {
+        reduce(Int64(0)) { $0 + Swift.max(0, $1.shrinkSavedBytes ?? 0) }
     }
 }
