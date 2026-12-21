@@ -11,6 +11,7 @@ final class IntentRouter {
     enum Action {
         case basket
         case shuffle
+        case shrink
     }
 
     private weak var appState: AppState?
@@ -40,6 +41,8 @@ final class IntentRouter {
             appState.present(.randomShuffle())
         case .basket:
             Task { await openBasket(appState) }
+        case .shrink:
+            appState.show(.shrink)
         }
     }
 
@@ -73,6 +76,7 @@ final class IntentRouter {
         var cleanups: Int
         var archivedBytes: Int64
         var archivedCount: Int
+        var shrinkSavedBytes: Int64
     }
 
     func stats() -> Stats {
@@ -83,7 +87,8 @@ final class IntentRouter {
             bytesFreed: events.reduce(Int64(0)) { $0 + $1.bytesFreed },
             cleanups: events.count,
             archivedBytes: archived.reduce(Int64(0)) { $0 + $1.byteSize },
-            archivedCount: archived.count
+            archivedCount: archived.count,
+            shrinkSavedBytes: context.totalShrinkSavedBytes()
         )
     }
 }

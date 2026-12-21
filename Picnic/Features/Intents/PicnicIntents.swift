@@ -27,6 +27,19 @@ struct ShufflePhotosIntent: AppIntent {
     }
 }
 
+/// "Shrink my videos": opens the Shrink tab with the biggest wins.
+struct ShrinkVideosIntent: AppIntent {
+    static var title: LocalizedStringResource = "Shrink My Videos"
+    static var description = IntentDescription("Opens Picnic's Shrink tab with your biggest videos and how much space shrinking them could free.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        IntentRouter.shared.perform(.shrink)
+        return .result()
+    }
+}
+
 /// "How much space have I freed?": reads the cleanup stats and answers without opening the app.
 struct SpaceFreedIntent: AppIntent {
     static var title: LocalizedStringResource = "How Much Space Have I Freed"
@@ -47,6 +60,9 @@ struct SpaceFreedIntent: AppIntent {
             parts.append("You've freed \(freed) with Picnic across \(times).")
         } else {
             parts.append("You haven't emptied your Archive yet.")
+        }
+        if stats.shrinkSavedBytes > 0 {
+            parts.append("Shrinking videos has saved \(ByteFormatter.string(stats.shrinkSavedBytes)).")
         }
         if stats.archivedCount > 0 {
             let items = stats.archivedCount == 1 ? "1 item" : "\(stats.archivedCount) items"
@@ -78,6 +94,16 @@ struct PicnicShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Shuffle my photos",
             systemImageName: "shuffle"
+        )
+        AppShortcut(
+            intent: ShrinkVideosIntent(),
+            phrases: [
+                "Shrink my videos in \(.applicationName)",
+                "Shrink my videos with \(.applicationName)",
+                "\(.applicationName) shrink my videos"
+            ],
+            shortTitle: "Shrink my videos",
+            systemImageName: "arrow.down.right.and.arrow.up.left"
         )
         AppShortcut(
             intent: SpaceFreedIntent(),
