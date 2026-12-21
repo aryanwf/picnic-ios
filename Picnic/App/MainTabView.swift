@@ -6,12 +6,22 @@ struct MainTabView: View {
     @Environment(AppState.self) private var appState
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.modelContext) private var modelContext
+    @AppStorage(AppSettings.Key.showShrinkBadge) private var showShrinkBadge = true
 
     private var shrinkLibrary: ShrinkLibraryModel { ShrinkLibraryModel.shared }
 
     /// Re-measures the videos (from the cache, so it's cheap) after library and access changes.
     private var shrinkRefreshKey: String {
         "\(photos.changeToken)|\(photos.authorization.canRead)|\(photos.authorization == .limited)"
+    }
+
+    /// The number of videos that would each free over 50 MB, capped at "9+" to stay calm. Hidden when there are
+    /// none, while measuring, during a run, or when turned off in Settings.
+    private var shrinkBadge: Text? {
+        guard showShrinkBadge, photos.authorization.canRead, shrinkLibrary.hasLoaded, !ShrinkQueue.shared.isRunning else { return nil }
+        let count = shrinkLibrary.bigWinCount
+        guard count > 0 else { return nil }
+        return Text(count > 9 ? "9+" : "\(count)")
     }
 
     var body: some View {
@@ -28,6 +38,7 @@ struct MainTabView: View {
 
             ShrinkTabView()
                 .tabItem { Label(AppTab.shrink.title, systemImage: AppTab.shrink.systemImage) }
+                .badge(shrinkBadge)
                 .tag(AppTab.shrink)
 
             MeView()

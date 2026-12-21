@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Key.finishConfetti) private var finishConfetti = true
     @AppStorage(AppSettings.Key.videoAutoplay) private var videoAutoplayRaw = VideoAutoplayMode.on.rawValue
     @AppStorage(AppSettings.Key.showFileSizes) private var showFileSizes = true
+    @AppStorage(AppSettings.Key.showShrinkBadge) private var showShrinkBadge = true
     @AppStorage(AppSettings.Key.dailyGoalCount) private var dailyGoal = DailyGoal.defaultValue
     @AppStorage(AppSettings.Key.dailyReminderOn) private var reminderOn = false
     @AppStorage(AppSettings.Key.dailyReminderHour) private var reminderHour = DailyReminder.defaultHour
@@ -86,6 +87,14 @@ struct SettingsView: View {
                 Text("Swiping")
             } footer: {
                 Text("Videos play on their own when they reach the top of the deck, muted until you turn the sound on, and Live Photos play their motion once. \"On Wi-Fi only\" skips iCloud downloads on cellular and in Low Data Mode. File sizes show how much space each photo or video takes, including a Live Photo's video and an edit's original.")
+            }
+
+            Section {
+                Toggle("Show Shrink badge", isOn: $showShrinkBadge)
+            } header: {
+                Text("Shrink")
+            } footer: {
+                Text("A small number on the Shrink tab counts the videos that would each free more than \(ByteFormatter.string(ShrinkVideoItem.bigWinBytes)).")
             }
 
             Section {
