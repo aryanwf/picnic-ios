@@ -3,8 +3,10 @@ import SwiftData
 import SwiftUI
 
 /// The Shrink tab: the biggest space wins in the library, as a first-class feature rather than a tool row.
-/// Tapping a video opens `VideoShrinkDetailView` for custom quality and trim.
+/// Tapping a video opens `VideoShrinkDetailView` for custom quality and trim. Several can be shrunk in one run
+/// through `ShrinkQueue`.
 struct ShrinkTabView: View {
+    @Environment(AppState.self) private var appState
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.modelContext) private var modelContext
 
@@ -14,10 +16,29 @@ struct ShrinkTabView: View {
     @State private var pageSize = ShrinkTabView.pageStep
     @State private var sort: ShrinkSort = .savings
     @State private var filter: ShrinkFilter = .all
+    @State private var isSelecting = false
+    @State private var selection: Set<String> = []
+    @State private var route: Route?
 
     private static let pageStep = 40
 
     private var library: ShrinkLibraryModel { ShrinkLibraryModel.shared }
+    private var queue: ShrinkQueue { ShrinkQueue.shared }
+
+    /// The tab's one sheet. Switching the route swaps the sheet, so the queue sheet can turn into the summary.
+    enum Route: Identifiable {
+        case batch(ShrinkBatchRequest)
+        case queue
+        case summary(ShrinkQueue.Summary)
+
+        var id: String {
+            switch self {
+            case .batch(let request): return "batch-\(request.id)"
+            case .queue: return "queue"
+            case .summary(let summary): return "summary-\(summary.id)"
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -27,8 +48,31 @@ struct ShrinkTabView: View {
                 .navigationDestination(for: ShrinkVideoItem.self) { item in
                     VideoShrinkDetailView(item: item)
                 }
+                .toolbar { toolbar }
+                .safeAreaInset(edge: .bottom) { selectionBar }
         }
+        .sheet(item: $route) { route in
+            Group {
+                switch route {
+                case .batch(let request):
+                    ShrinkBatchSheet(request: request) {
+                        endSelection()
+                    }
+                case .queue:
+                    ShrinkQueueSheet()
+                case .summary(let summary):
+                    ShrinkSummarySheet(summary: summary)
+                }
+            }
+            .environment(photos)
+            .environment(appState)
+        }
+        .onChange(of: queue.summary?.id) { _, _ in showSummaryIfReady() }
+        .onChange(of: appState.selectedTab) { _, _ in showSummaryIfReady() }
+        .onAppear { showSummaryIfReady() }
     }
+
+    // MARK: States
 
     @ViewBuilder
     private var content: some View {
@@ -68,9 +112,16 @@ struct ShrinkTabView: View {
 
     private var scrollContent: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Spacing.lg) {
+            LazyVStack(alignment: .leading, spacing: Spacing.sm) {
                 if photos.authorization == .limited {
                     LimitedAccessBanner()
+                        .padding(.bottom, Spacing.sm)
+                }
+
+                if queue.isRunning {
+                    ShrinkLiveCard { route = .queue }
+                        .padding(.bottom, Spacing.sm)
+                        .picnicTransition(.move(edge: .top).combined(with: .opacity))
                 }
 
                 ShrinkHeroHeader(
@@ -80,9 +131,11 @@ struct ShrinkTabView: View {
                     freedSoFar: shrunkCopies.shrinkSavedTotal,
                     measuring: library.hasLoaded ? nil : (done: library.measured, total: library.total)
                 )
+                .padding(.bottom, Spacing.sm)
 
                 if library.isAllTidy {
                     ShrinkAllTidyCard(hiddenCount: library.hiddenCopyCount + library.shrunkOriginalCount)
+                        .padding(.bottom, Spacing.sm)
                 }
 
                 allVideosSection
@@ -91,6 +144,7 @@ struct ShrinkTabView: View {
             .padding(.horizontal, Spacing.screen)
             .padding(.top, Spacing.xs)
             .padding(.bottom, Spacing.xxl)
+            .picnicAnimation(Motion.smooth, value: queue.isRunning)
         }
         .scrollIndicators(.hidden)
         .onChange(of: sort) { _, _ in pageSize = Self.pageStep }
@@ -102,35 +156,55 @@ struct ShrinkTabView: View {
 
     // MARK: All videos
 
+    /// Rows are direct children of the outer lazy stack, so long lists stay lazy.
+    @ViewBuilder
     private var allVideosSection: some View {
         let list = library.list(sort: sort, filter: filter)
-        return VStack(alignment: .leading, spacing: Spacing.sm) {
-            SectionHeader(title: "All videos") { sortMenu }
-            filterChips
-            if filter.needsTraits {
-                traitsNote
+        SectionHeader(title: "All videos") { sortMenu }
+            .padding(.top, Spacing.sm)
+        filterChips
+        if filter.needsTraits {
+            traitsNote
+        }
+        if list.isEmpty {
+            Text(filter == .all ? "No videos left to shrink." : "No \(filter.title) videos to shrink.")
+                .font(PicnicFont.callout)
+                .foregroundStyle(PicnicColor.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .glassCard(cornerRadius: Radius.md)
+        }
+        ForEach(list.prefix(pageSize)) { item in
+            row(for: item)
+        }
+        if list.count > pageSize {
+            Button("Show \(min(Self.pageStep, list.count - pageSize)) more") {
+                pageSize += Self.pageStep
             }
-            if list.isEmpty {
-                Text(filter == .all ? "No videos left to shrink." : "No \(filter.title) videos to shrink.")
-                    .font(PicnicFont.callout)
-                    .foregroundStyle(PicnicColor.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .glassCard(cornerRadius: Radius.md)
-            }
-            LazyVStack(spacing: Spacing.sm) {
-                ForEach(list.prefix(pageSize)) { item in
-                    NavigationLink(value: item) {
-                        ShrinkVideoRow(item: item, traits: library.traits[item.id])
-                    }
-                    .buttonStyle(.plain)
+            .buttonStyle(.picnicSecondary)
+        }
+    }
+
+    @ViewBuilder
+    private func row(for item: ShrinkVideoItem) -> some View {
+        if isSelecting {
+            let selected = selection.contains(item.id)
+            Button {
+                Haptics.selection()
+                if selected {
+                    selection.remove(item.id)
+                } else {
+                    selection.insert(item.id)
                 }
+            } label: {
+                ShrinkVideoRow(item: item, traits: library.traits[item.id], isSelected: selected)
             }
-            if list.count > pageSize {
-                Button("Show \(min(Self.pageStep, list.count - pageSize)) more") {
-                    pageSize += Self.pageStep
-                }
-                .buttonStyle(.picnicSecondary)
+            .buttonStyle(.plain)
+            .disabled(queue.contains(item.id))
+        } else {
+            NavigationLink(value: item) {
+                ShrinkVideoRow(item: item, traits: library.traits[item.id])
             }
+            .buttonStyle(.plain)
         }
     }
 
@@ -202,6 +276,77 @@ struct ShrinkTabView: View {
             )
             .font(PicnicFont.footnote)
             .foregroundStyle(PicnicColor.textTertiary)
+            .padding(.top, Spacing.sm)
+        }
+    }
+
+    // MARK: Selection
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            if photos.authorization.canRead && !library.items.isEmpty {
+                Button(isSelecting ? "Done" : "Select") {
+                    withPicnicAnimation(Motion.smooth) {
+                        if isSelecting {
+                            endSelection()
+                        } else {
+                            isSelecting = true
+                        }
+                    }
+                }
+                .accessibilityHint(isSelecting ? "Leaves selection mode." : "Pick several videos to shrink in one go.")
+            }
+        }
+    }
+
+    private var selectedItems: [ShrinkVideoItem] {
+        library.items.filter { selection.contains($0.id) }
+    }
+
+    @ViewBuilder
+    private var selectionBar: some View {
+        if isSelecting {
+            let items = selectedItems
+            let title = selectionTitle(for: items)
+            VStack(spacing: Spacing.xs) {
+                Button {
+                    route = .batch(ShrinkBatchRequest(items: items))
+                } label: {
+                    Label(title, systemImage: AppTab.shrinkSymbol)
+                        .monospacedDigit()
+                }
+                .buttonStyle(.picnicPrimary)
+                .disabled(items.isEmpty)
+            }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.sm)
+            .background(.ultraThinMaterial)
+            .picnicTransition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    private func selectionTitle(for items: [ShrinkVideoItem]) -> String {
+        guard !items.isEmpty else { return "Select videos to shrink" }
+        let saving = ByteFormatter.string(items.reduce(Int64(0)) { $0 + $1.estimatedSaving })
+        return items.count == 1 ? "Shrink 1 video · ≈ \(saving)" : "Shrink \(items.count) videos · ≈ \(saving)"
+    }
+
+    private func endSelection() {
+        isSelecting = false
+        selection = []
+    }
+
+    // MARK: Summary
+
+    /// Shows a finished run's summary here, once the user is on this tab, replacing the queue sheet if it's up.
+    private func showSummaryIfReady() {
+        guard appState.selectedTab == .shrink, let summary = queue.summary else { return }
+        switch route {
+        case nil, .some(.queue):
+            route = .summary(summary)
+        default:
+            break
         }
     }
 }
