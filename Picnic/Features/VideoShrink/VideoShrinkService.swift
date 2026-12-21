@@ -244,6 +244,7 @@ enum VideoShrinkService {
     @MainActor
     static func loadAVAsset(
         for asset: PHAsset,
+        version: PHVideoRequestOptionsVersion = .current,
         allowNetwork: Bool = true,
         handle: ShrinkHandle? = nil,
         progress: ((Double) -> Void)? = nil
@@ -251,7 +252,7 @@ enum VideoShrinkService {
         let options = PHVideoRequestOptions()
         options.isNetworkAccessAllowed = allowNetwork
         options.deliveryMode = .highQualityFormat
-        options.version = .current
+        options.version = version
         if let progress {
             options.progressHandler = { value, _, _, _ in
                 DispatchQueue.main.async { progress(value) }
@@ -288,6 +289,23 @@ enum VideoShrinkService {
     static func requiredSpace(for item: ShrinkVideoItem, preset: ShrinkPreset, seconds: TimeInterval, needsDownload: Bool) -> Int64 {
         let estimate = max(preset.estimatedBytes(for: item, seconds: seconds), 1)
         return estimate * 2 + (needsDownload ? item.bytes : 0) + spaceMargin
+    }
+
+    /// The metadata to embed in the exported file: the source file's own items (date, ISO 6709 location and
+    /// accuracy, make, model, software, …) minus stale ones, with the date and location filled in or corrected from
+    /// Photos. Slow-motion and some edited videos load as a composition with no metadata, so then the items come
+    /// from the original file, if it's on the device (never downloaded just for this).
+    @MainActor
+    static func exportMetadata(for source: AVAsset, original: PHAsset) async -> [AVMetadataItem] {
+        var entries = await ShrinkMetadata.entries(of: source)
+        if !(source is AVURLAsset),
+           let file = await loadAVAsset(for: original, version: .original, allowNetwork: false) {
+            let fileEntries = await ShrinkMetadata.entries(of: file)
+            let present = Set(entries.map(\.identifier))
+            entries += fileEntries.filter { !present.contains($0.identifier) }
+        }
+        let library = ShrinkMetadata.Library(creationDate: original.creationDate, location: original.location)
+        return ShrinkMetadata.exportItems(from: entries, library: library)
     }
 
     /// Saves the video as a new asset with the original's date, location and favorite flag.
@@ -368,6 +386,9 @@ enum ShrinkPipeline {
         session.outputURL = url
         session.outputFileType = .mov
         session.shouldOptimizeForNetworkUse = true
+        // Always set (even when empty): left nil, the exporter decides on its own what survives.
+        session.metadata = await VideoShrinkService.exportMetadata(for: source, original: asset)
+        if handle.isCancelled { return .failure(.cancelled) }
         if let trim {
             session.timeRange = CMTimeRange(
                 start: CMTime(seconds: trim.lowerBound, preferredTimescale: 600),
