@@ -145,6 +145,21 @@ struct DurationTag: View {
     }
 }
 
+/// What a shrunk copy takes over from its original (see `VideoShrinkService.saveCopy` and `ShrinkMetadata`).
+struct ShrinkPreservedNote: View {
+    var body: some View {
+        Label {
+            Text("Keeps date, location, albums and favorites")
+        } icon: {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(PicnicColor.lime)
+        }
+        .font(PicnicFont.footnote)
+        .foregroundStyle(PicnicColor.textSecondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// Full-screen empty state for the Shrink tab.
 struct ShrinkEmptyState: View {
     let title: String
