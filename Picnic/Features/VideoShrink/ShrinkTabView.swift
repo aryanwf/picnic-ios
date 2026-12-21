@@ -145,7 +145,9 @@ struct ShrinkTabView: View {
                     recentSection
                 }
 
-                allVideosSection
+                if !library.items.isEmpty {
+                    allVideosSection
+                }
                 hiddenFootnote
             }
             .padding(.horizontal, Spacing.screen)
