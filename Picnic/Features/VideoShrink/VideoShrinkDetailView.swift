@@ -5,7 +5,7 @@ import Photos
 import SwiftData
 import SwiftUI
 
-/// Loads one video and runs the re-encode.
+/// Loads one video for the preview and runs its shrink through `ShrinkPipeline`.
 @MainActor
 @Observable
 final class VideoShrinkModel {
@@ -14,15 +14,19 @@ final class VideoShrinkModel {
     private(set) var avAsset: AVAsset?
     private(set) var player: AVPlayer?
     private(set) var isPreparing = true
+    /// iCloud download progress while preparing (nil when the video is on the device).
+    private(set) var downloadProgress: Double?
     private(set) var isExporting = false
     private(set) var progress: Double = 0
-    /// Size of the saved copy, once it's in the library.
-    private(set) var savedBytes: Int64?
-    /// `localIdentifier` of the saved copy.
-    private(set) var savedCopyID: String?
+    /// The finished shrink, once the copy is in the library.
+    private(set) var outcome: ShrinkOutcome?
     var errorMessage: String?
 
-    @ObservationIgnored private var session: AVAssetExportSession?
+    /// Size of the saved copy, once it's in the library.
+    var savedBytes: Int64? { outcome?.copyBytes }
+
+    @ObservationIgnored private var prepareHandle: ShrinkHandle?
+    @ObservationIgnored private var shrinkHandle: ShrinkHandle?
 
     init(item: ShrinkVideoItem) {
         self.item = item
@@ -31,14 +35,25 @@ final class VideoShrinkModel {
     func prepare() async {
         guard asset == nil else { return }
         isPreparing = true
-        defer { isPreparing = false }
+        defer {
+            isPreparing = false
+            downloadProgress = nil
+        }
         guard let phAsset = PHAsset.fetchAssets(withLocalIdentifiers: [item.id], options: nil).firstObject else {
-            errorMessage = "This video is no longer in your library."
+            errorMessage = ShrinkFailure.missing.errorDescription
             return
         }
         asset = phAsset
-        guard let loaded = await VideoShrinkService.loadAVAsset(for: phAsset) else {
-            errorMessage = "Couldn't load this video. If it's in iCloud, check your connection."
+        let handle = ShrinkHandle()
+        prepareHandle = handle
+        let loaded = await VideoShrinkService.loadAVAsset(for: phAsset, handle: handle) { [weak self] value in
+            self?.downloadProgress = value
+        }
+        prepareHandle = nil
+        guard let loaded else {
+            if !handle.isCancelled {
+                errorMessage = ShrinkFailure.loadFailed.errorDescription
+            }
             return
         }
         avAsset = loaded
@@ -53,84 +68,54 @@ final class VideoShrinkModel {
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
-    /// Exports, then saves the new copy to Photos. Returns true on success.
+    /// Exports, then saves the new copy to Photos. Returns the outcome on success.
     @discardableResult
-    func shrink(preset: ShrinkPreset, trim: ClosedRange<Double>?) async -> Bool {
-        guard let avAsset, let asset, !isExporting else { return false }
+    func shrink(preset: ShrinkPreset, trim: ClosedRange<Double>?) async -> ShrinkOutcome? {
+        guard let avAsset, let asset, !isExporting else { return nil }
         errorMessage = nil
-        guard let session = AVAssetExportSession(asset: avAsset, presetName: preset.presetName) else {
-            errorMessage = "This video can't be converted with that setting."
-            return false
-        }
         player?.pause()
-
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent(ShrunkCopy.filePrefix + UUID().uuidString)
-            .appendingPathExtension("mov")
-        session.outputURL = url
-        session.outputFileType = .mov
-        session.shouldOptimizeForNetworkUse = true
-        if let trim {
-            session.timeRange = CMTimeRange(
-                start: CMTime(seconds: trim.lowerBound, preferredTimescale: 600),
-                end: CMTime(seconds: trim.upperBound, preferredTimescale: 600)
-            )
-        }
-        self.session = session
         isExporting = true
         progress = 0
+        defer { isExporting = false }
 
-        let poll = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                self?.progress = Double(session.progress)
-                try? await Task.sleep(nanoseconds: 200_000_000)
+        let handle = ShrinkHandle()
+        shrinkHandle = handle
+        let result = await ShrinkPipeline.shrink(
+            item: item,
+            preset: preset,
+            trim: trim,
+            asset: asset,
+            avAsset: avAsset,
+            handle: handle
+        ) { [weak self] phase in
+            if case .exporting(let value) = phase {
+                self?.progress = value
             }
         }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            session.exportAsynchronously {
-                continuation.resume()
-            }
-        }
-        poll.cancel()
-        self.session = nil
-        defer {
-            isExporting = false
-            try? FileManager.default.removeItem(at: url)
-        }
+        shrinkHandle = nil
 
-        switch session.status {
-        case .completed:
-            break
-        case .cancelled:
-            return false
-        default:
-            errorMessage = session.error?.localizedDescription ?? "The export failed."
-            Haptics.error()
-            return false
-        }
-
-        let bytes = VideoShrinkService.fileSize(at: url)
-        if trim == nil && bytes >= item.bytes {
-            errorMessage = "The new copy wasn't any smaller, so nothing was saved. Try a lower setting."
+        switch result {
+        case .success(let outcome):
+            progress = 1
+            self.outcome = outcome
+            Haptics.success()
+            return outcome
+        case .failure(.cancelled):
+            return nil
+        case .failure(.notSmaller):
+            errorMessage = ShrinkFailure.notSmaller.errorDescription
             Haptics.warning()
-            return false
-        }
-
-        do {
-            savedCopyID = try await VideoShrinkService.saveCopy(at: url, like: asset)
-        } catch {
-            errorMessage = "Couldn't save the new copy: \(error.localizedDescription)"
+            return nil
+        case .failure(let failure):
+            errorMessage = failure.errorDescription
             Haptics.error()
-            return false
+            return nil
         }
-        progress = 1
-        savedBytes = bytes
-        Haptics.success()
-        return true
     }
 
     func cancel() {
-        session?.cancelExport()
+        prepareHandle?.cancel()
+        shrinkHandle?.cancel()
     }
 }
 
@@ -143,7 +128,7 @@ struct VideoShrinkDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var model: VideoShrinkModel
-    @State private var preset: ShrinkPreset = .hevc1080
+    @State private var preset: ShrinkPreset = .recommended
     @State private var trimEnabled = false
     @State private var lower: Double = 0
     @State private var upper: Double = 1
@@ -224,7 +209,20 @@ struct VideoShrinkDetailView: View {
                 VideoPlayer(player: player)
             } else {
                 CreativeThumbnail(assetID: item.id, cornerRadius: 0, pointSize: 320)
-                if model.isPreparing {
+                if let download = model.downloadProgress {
+                    VStack(spacing: Spacing.xs) {
+                        ProgressView(value: download)
+                            .tint(PicnicColor.lime)
+                            .frame(maxWidth: 180)
+                        Text("Downloading from iCloud… \(Int((download * 100).rounded()))%")
+                            .font(PicnicFont.footnote)
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                    }
+                    .padding(Spacing.sm)
+                    .background(Capsule().fill(Color.black.opacity(0.55)))
+                    .accessibilityElement(children: .combine)
+                } else if model.isPreparing {
                     ProgressView().tint(PicnicColor.lime)
                 }
             }
@@ -343,8 +341,8 @@ struct VideoShrinkDetailView: View {
             } else {
                 Button {
                     Task {
-                        if await model.shrink(preset: preset, trim: trimRange) {
-                            recordShrink()
+                        if let outcome = await model.shrink(preset: preset, trim: trimRange) {
+                            recordShrink(outcome)
                             askArchive = true
                         }
                     }
@@ -365,16 +363,10 @@ struct VideoShrinkDetailView: View {
         }
     }
 
-    /// The new copy is kept (shrinking is a "keep this video"), so Explore, decks and the basket count it as sorted.
-    /// The original counts as reviewed too.
-    private func recordShrink() {
-        guard let original = model.asset else { return }
-        if let copyID = model.savedCopyID {
-            modelContext.recordShrunkCopy(copyID: copyID, of: original, bytes: model.savedBytes ?? 0, originalBytes: item.bytes)
-        }
-        // Kept unless the user archives it from the dialog or the button below ("Keep both" changes nothing).
-        modelContext.markOriginalReviewedAfterShrink(original)
-        try? modelContext.save()
+    /// Same bookkeeping as a batch shrink: the copy is kept and linked, the original counts as reviewed (kept unless
+    /// the user archives it from the dialog or the button below; "Keep both" changes nothing).
+    private func recordShrink(_ outcome: ShrinkOutcome) {
+        ShrinkPipeline.record(outcome, context: modelContext)
     }
 
     private func archiveOriginal() {
