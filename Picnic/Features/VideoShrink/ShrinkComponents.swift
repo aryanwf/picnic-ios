@@ -4,6 +4,7 @@ import SwiftUI
 /// Pass `isSelected` while multi-selecting to show a check circle instead of the chevron.
 struct ShrinkVideoRow: View {
     let item: ShrinkVideoItem
+    var traits: ShrinkTraits? = nil
     var isSelected: Bool? = nil
 
     var body: some View {
@@ -29,6 +30,7 @@ struct ShrinkVideoRow: View {
                 .font(PicnicFont.caption)
                 .foregroundStyle(PicnicColor.textSecondary)
                 .lineLimit(1)
+                ShrinkTraitBadges(item: item, traits: traits, showsResolution: false)
             }
             Spacer(minLength: 0)
             if item.estimatedSaving > 0 {
@@ -63,9 +65,68 @@ struct ShrinkVideoRow: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ShrinkA11y.label(for: item))
+        .accessibilityLabel(ShrinkA11y.label(for: item, traits: traits))
         .accessibilityAddTraits(isSelected == true ? .isSelected : [])
         .accessibilityHint(isSelected == nil ? "Opens quality and trim options." : "Toggles selection.")
+    }
+}
+
+/// Small format badges: 4K, 60 fps, HDR, Slo-mo, and a cloud when the video is only in iCloud.
+struct ShrinkTraitBadges: View {
+    let item: ShrinkVideoItem
+    let traits: ShrinkTraits?
+    /// Dark capsules for use over a thumbnail; glass otherwise.
+    var onImage = false
+    /// Off where the resolution is already spelled out next to the badges.
+    var showsResolution = true
+
+    private struct Badge: Hashable {
+        let text: String
+        var systemImage: String? = nil
+    }
+
+    private var labels: [Badge] {
+        var result: [Badge] = []
+        if item.is4K && showsResolution { result.append(Badge(text: "4K")) }
+        if item.isSlowMo {
+            result.append(Badge(text: "Slo-mo"))
+        } else if let traits, traits.isHighFrameRate {
+            result.append(Badge(text: "\(Int(traits.frameRate.rounded())) fps"))
+        }
+        if traits?.isHDR == true { result.append(Badge(text: "HDR")) }
+        if traits?.isLocal == false { result.append(Badge(text: "iCloud", systemImage: "icloud")) }
+        return result
+    }
+
+    var body: some View {
+        let labels = labels
+        if !labels.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(labels, id: \.text) { label in
+                    HStack(spacing: 3) {
+                        if let symbol = label.systemImage {
+                            Image(systemName: symbol)
+                        }
+                        Text(label.text)
+                    }
+                    .font(PicnicFont.ui(10, weight: .bold, relativeTo: .caption2))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .foregroundStyle(onImage ? Color.white : PicnicColor.textSecondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background {
+                        if onImage {
+                            Capsule().fill(Color.black.opacity(0.55))
+                        } else {
+                            Capsule().fill(PicnicColor.surfaceGlass)
+                        }
+                    }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(labels.map(\.text).joined(separator: ", ").replacingOccurrences(of: "fps", with: "frames per second"))
+        }
     }
 }
 
@@ -134,8 +195,15 @@ struct ShrinkAllTidyCard: View {
 
 /// VoiceOver phrasing shared by the rows and cards.
 enum ShrinkA11y {
-    static func label(for item: ShrinkVideoItem) -> String {
+    static func label(for item: ShrinkVideoItem, traits: ShrinkTraits? = nil) -> String {
         var parts = ["\(item.resolutionLabel) video", spokenDuration(item.duration), ByteFormatter.spoken(item.bytes)]
+        if item.isSlowMo {
+            parts.append("slow motion")
+        } else if let traits, traits.isHighFrameRate {
+            parts.append("\(Int(traits.frameRate.rounded())) frames per second")
+        }
+        if traits?.isHDR == true { parts.append("HDR") }
+        if traits?.isLocal == false { parts.append("in iCloud") }
         if let date = item.date {
             parts.append(date.formatted(date: .abbreviated, time: .omitted))
         }

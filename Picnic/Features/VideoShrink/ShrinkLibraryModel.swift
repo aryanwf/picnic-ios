@@ -37,11 +37,20 @@ final class ShrinkLibraryModel {
     /// Videos from the last 30 days worth shrinking, newest first.
     private(set) var recent: [ShrinkVideoItem] = []
 
+    /// Frame rate, HDR and iCloud state by asset ID, read in the background for the largest videos.
+    private(set) var traits: [String: ShrinkTraits] = [:]
+    private(set) var isProbing = false
+
     /// Videos saving less than this aren't worth a big card.
     static let minimumCardSaving: Int64 = 10_000_000
     static let biggestWinsLimit = 8
+    /// How many of the largest videos get their track read for 60 fps / HDR / iCloud.
+    static let probeLimit = 300
 
     @ObservationIgnored private var cache: [String: ShrinkVideoItem] = [:]
+    @ObservationIgnored private var probeTask: Task<Void, Never>?
+    @ObservationIgnored private var itemsVersion = 0
+    @ObservationIgnored private var listMemo: (key: String, list: [ShrinkVideoItem])?
     @ObservationIgnored private var loadedToken: Int?
     @ObservationIgnored private var generation = 0
 
@@ -129,6 +138,50 @@ final class ShrinkLibraryModel {
         libraryVideoBytes = allBytes
         publish(collected.sorted { $0.bytes > $1.bytes })
         hasLoaded = true
+        startProbing()
+    }
+
+    /// Reads `ShrinkTraits` one video at a time, largest first, publishing in small batches. Results are kept
+    /// until the asset changes.
+    private func startProbing() {
+        probeTask?.cancel()
+        traits = traits.filter { cache[$0.key] != nil }
+        let ids = items.prefix(Self.probeLimit).map(\.id).filter { traits[$0] == nil }
+        guard !ids.isEmpty else {
+            isProbing = false
+            return
+        }
+        isProbing = true
+        probeTask = Task(priority: .utility) { [weak self] in
+            var pending: [String: ShrinkTraits] = [:]
+            for (offset, id) in ids.enumerated() {
+                if Task.isCancelled { return }
+                pending[id] = await ShrinkTraits.probe(assetID: id)
+                if pending.count >= 12 || offset == ids.count - 1 {
+                    self?.traits.merge(pending) { _, new in new }
+                    pending = [:]
+                }
+            }
+            self?.isProbing = false
+        }
+    }
+
+    /// `items` filtered and sorted, memoized until the items, traits or choice change.
+    func list(sort: ShrinkSort, filter: ShrinkFilter) -> [ShrinkVideoItem] {
+        // Read the observed properties on every call, so views keep tracking them even on a memo hit.
+        let current = items
+        let currentTraits = filter.needsTraits ? traits : [:]
+        let key = "\(sort.rawValue)|\(filter.rawValue)|\(itemsVersion)|\(currentTraits.count)"
+        if let memo = listMemo, memo.key == key { return memo.list }
+        let source = filter == .all ? current : current.filter { filter.matches($0, traits: currentTraits[$0.id]) }
+        let list = sort == .size ? source : sort.sorted(source)
+        listMemo = (key, list)
+        return list
+    }
+
+    /// Whether `id` is known to be only in iCloud.
+    func needsDownload(_ id: String) -> Bool {
+        traits[id]?.isLocal == false
     }
 
     /// Takes a video out of the lists right after it was shrunk (the next refresh agrees through the store).
@@ -149,6 +202,7 @@ final class ShrinkLibraryModel {
 
     private func publish(_ list: [ShrinkVideoItem]) {
         items = list
+        itemsVersion &+= 1
         var savings: Int64 = 0
         var withSaving = 0
         var big = 0
@@ -175,6 +229,10 @@ final class ShrinkLibraryModel {
 
     private func reset() {
         generation &+= 1
+        probeTask?.cancel()
+        probeTask = nil
+        isProbing = false
+        traits = [:]
         isLoading = false
         items = []
         cache = [:]
