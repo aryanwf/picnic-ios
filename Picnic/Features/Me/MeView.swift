@@ -171,8 +171,10 @@ struct MeView: View {
             }
             .buttonStyle(.plain)
             divider
-            NavigationLink { VideoShrinkView() } label: {
-                MeToolRow(title: "Video Shrink", subtitle: "Make big videos smaller", systemImage: "arrow.down.right.and.arrow.up.left", tint: PicnicColor.lavender)
+            Button {
+                appState.selectedTab = .shrink
+            } label: {
+                MeToolRow(title: "Video Shrink", subtitle: "Now its own tab", systemImage: AppTab.shrinkSymbol, tint: PicnicColor.lavender)
             }
             .buttonStyle(.plain)
             divider
