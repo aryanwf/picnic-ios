@@ -12,6 +12,8 @@ struct ShrinkTabView: View {
     @Query(filter: #Predicate<AssetRecord> { $0.shrunkFromAssetID != nil }) private var shrunkCopies: [AssetRecord]
 
     @State private var pageSize = ShrinkTabView.pageStep
+    @State private var sort: ShrinkSort = .savings
+    @State private var filter: ShrinkFilter = .all
 
     private static let pageStep = 40
 
@@ -91,6 +93,8 @@ struct ShrinkTabView: View {
             .padding(.bottom, Spacing.xxl)
         }
         .scrollIndicators(.hidden)
+        .onChange(of: sort) { _, _ in pageSize = Self.pageStep }
+        .onChange(of: filter) { _, _ in pageSize = Self.pageStep }
         .refreshable {
             await library.refresh(photos: photos, context: modelContext, force: true)
         }
@@ -99,13 +103,24 @@ struct ShrinkTabView: View {
     // MARK: All videos
 
     private var allVideosSection: some View {
-        let list = library.items
+        let list = library.list(sort: sort, filter: filter)
         return VStack(alignment: .leading, spacing: Spacing.sm) {
-            SectionHeader("All videos")
+            SectionHeader(title: "All videos") { sortMenu }
+            filterChips
+            if filter.needsTraits {
+                traitsNote
+            }
+            if list.isEmpty {
+                Text(filter == .all ? "No videos left to shrink." : "No \(filter.title) videos to shrink.")
+                    .font(PicnicFont.callout)
+                    .foregroundStyle(PicnicColor.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .glassCard(cornerRadius: Radius.md)
+            }
             LazyVStack(spacing: Spacing.sm) {
                 ForEach(list.prefix(pageSize)) { item in
                     NavigationLink(value: item) {
-                        ShrinkVideoRow(item: item)
+                        ShrinkVideoRow(item: item, traits: library.traits[item.id])
                     }
                     .buttonStyle(.plain)
                 }
@@ -116,6 +131,64 @@ struct ShrinkTabView: View {
                 }
                 .buttonStyle(.picnicSecondary)
             }
+        }
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker("Sort by", selection: $sort) {
+                ForEach(ShrinkSort.allCases) { option in
+                    Label(option.title, systemImage: option.systemImage).tag(option)
+                }
+            }
+        } label: {
+            Label(sort.title, systemImage: "arrow.up.arrow.down")
+                .font(PicnicFont.subheadline)
+                .foregroundStyle(PicnicColor.lime)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .accessibilityLabel("Sort videos")
+        .accessibilityValue(sort.title)
+    }
+
+    private var filterChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Spacing.xs) {
+                ForEach(ShrinkFilter.allCases) { option in
+                    Button {
+                        Haptics.selection()
+                        withPicnicAnimation { filter = option }
+                    } label: {
+                        Text(option.title)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    .buttonStyle(.picnicChip(selected: filter == option))
+                    .accessibilityAddTraits(filter == option ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, Spacing.screen)
+        }
+        .padding(.horizontal, -Spacing.screen)
+        .accessibilityLabel("Video format")
+    }
+
+    @ViewBuilder
+    private var traitsNote: some View {
+        if library.isProbing {
+            HStack(spacing: Spacing.xs) {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(PicnicColor.lime)
+                Text("Checking frame rate and HDR for your largest videos…")
+            }
+            .font(PicnicFont.footnote)
+            .foregroundStyle(PicnicColor.textTertiary)
+        } else if library.items.count > ShrinkLibraryModel.probeLimit {
+            Text("Frame rate and HDR are checked for your \(ShrinkLibraryModel.probeLimit) largest videos.")
+                .font(PicnicFont.footnote)
+                .foregroundStyle(PicnicColor.textTertiary)
         }
     }
 
