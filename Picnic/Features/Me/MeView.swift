@@ -1,8 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Me tab (spec 6.7): big numbers, the Garden of Memories, stats, achievements and links to
-/// Archive, Rewind, Keepsake, Video Shrink and Settings.
+/// Me tab (spec 6.7): big numbers, the Garden of Memories, stats (including what shrinking freed, which jumps to
+/// the Shrink tab), achievements and links to Archive, Rewind, Keepsake and Settings.
 struct MeView: View {
     @Environment(AppState.self) private var appState
     @Environment(PhotoLibraryService.self) private var photos
@@ -12,6 +12,7 @@ struct MeView: View {
     @Query private var cleanups: [CleanupEvent]
     @Query private var baskets: [DayBasket]
     @Query private var achievements: [Achievement]
+    @Query(filter: #Predicate<AssetRecord> { $0.shrunkFromAssetID != nil }) private var shrunkCopies: [AssetRecord]
 
     @AppStorage(AppSettings.Key.dailyGoalCount) private var dailyGoal = DailyGoal.defaultValue
 
@@ -37,6 +38,7 @@ struct MeView: View {
                     header(stats)
                     gardenCard(stats)
                     StatsSummaryGrid(stats: stats)
+                    shrinkStat
 
                     NavigationLink {
                         StatsView()
@@ -152,6 +154,51 @@ struct MeView: View {
         .contentShape(Rectangle())
     }
 
+    /// What shrinking has saved, as a small stat that jumps to the Shrink tab.
+    private var shrinkStat: some View {
+        let saved = shrunkCopies.shrinkSavedTotal
+        let potential = ShrinkLibraryModel.shared.potentialSavings
+        let detail = potential > 0 ? "≈ \(ByteFormatter.string(potential)) more to free" : "Make big videos smaller"
+        return Button {
+            Haptics.selection()
+            appState.selectedTab = .shrink
+        } label: {
+            HStack(spacing: Spacing.sm) {
+                Image(systemName: AppTab.shrinkSymbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(PicnicColor.lavender)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(PicnicColor.lavender.opacity(0.14)))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Freed by shrinking")
+                        .picnicLabel()
+                    Text(ByteFormatter.string(saved))
+                        .font(PicnicFont.display(28, relativeTo: .title2))
+                        .monospacedDigit()
+                        .foregroundStyle(PicnicColor.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(detail)
+                        .font(PicnicFont.footnote)
+                        .foregroundStyle(PicnicColor.textSecondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: Spacing.xs)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(PicnicColor.textTertiary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Freed by shrinking: \(ByteFormatter.spoken(saved)). \(potential > 0 ? "About \(ByteFormatter.spoken(potential)) more to free." : "")")
+        .accessibilityHint("Opens the Shrink tab.")
+        .accessibilityAddTraits(.isButton)
+    }
+
     private var toolsList: some View {
         VStack(spacing: 0) {
             Button {
@@ -168,13 +215,6 @@ struct MeView: View {
             divider
             NavigationLink { KeepsakeEditorView() } label: {
                 MeToolRow(title: "Keepsake", subtitle: "Turn a memory into a card", systemImage: "photo.artframe", tint: PicnicColor.pink)
-            }
-            .buttonStyle(.plain)
-            divider
-            Button {
-                appState.selectedTab = .shrink
-            } label: {
-                MeToolRow(title: "Video Shrink", subtitle: "Now its own tab", systemImage: AppTab.shrinkSymbol, tint: PicnicColor.lavender)
             }
             .buttonStyle(.plain)
             divider
