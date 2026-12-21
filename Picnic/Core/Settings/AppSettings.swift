@@ -18,6 +18,8 @@ enum AppSettings {
         static let showFileSizes = "settings.showFileSizes"
         /// A light confetti shower on the summary after finishing a whole deck (default true).
         static let finishConfetti = "settings.finishConfetti"
+        /// The count of big wins on the Shrink tab (default true).
+        static let showShrinkBadge = "settings.showShrinkBadge"
     }
 }
 
