@@ -160,6 +160,11 @@ struct VideoShrinkDetailView: View {
         max(0, item.bytes - estimate)
     }
 
+    /// A batch run is already shrinking (or about to shrink) this video.
+    private var isQueued: Bool {
+        ShrinkQueue.shared.contains(item.id)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.lg) {
@@ -350,7 +355,13 @@ struct VideoShrinkDetailView: View {
                     Label(trimEnabled ? "Trim & shrink" : "Shrink", systemImage: "arrow.down.right.and.arrow.up.left")
                 }
                 .buttonStyle(.picnicPrimary)
-                .disabled(model.avAsset == nil)
+                .disabled(model.avAsset == nil || isQueued)
+                if isQueued {
+                    Text("This video is already in the shrink queue.")
+                        .font(PicnicFont.footnote)
+                        .foregroundStyle(PicnicColor.textSecondary)
+                        .frame(maxWidth: .infinity)
+                }
             }
 
             if let message = model.errorMessage {
