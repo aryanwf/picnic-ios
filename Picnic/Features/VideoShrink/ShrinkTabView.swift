@@ -8,6 +8,9 @@ struct ShrinkTabView: View {
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.modelContext) private var modelContext
 
+    /// Shrink copies, for the "Freed by shrinking" total.
+    @Query(filter: #Predicate<AssetRecord> { $0.shrunkFromAssetID != nil }) private var shrunkCopies: [AssetRecord]
+
     @State private var pageSize = ShrinkTabView.pageStep
 
     private static let pageStep = 40
@@ -67,6 +70,14 @@ struct ShrinkTabView: View {
                 if photos.authorization == .limited {
                     LimitedAccessBanner()
                 }
+
+                ShrinkHeroHeader(
+                    potentialSavings: library.potentialSavings,
+                    videoCount: library.savingCount,
+                    libraryVideoBytes: library.libraryVideoBytes,
+                    freedSoFar: shrunkCopies.shrinkSavedTotal,
+                    measuring: library.hasLoaded ? nil : (done: library.measured, total: library.total)
+                )
 
                 if library.isAllTidy {
                     ShrinkAllTidyCard(hiddenCount: library.hiddenCopyCount + library.shrunkOriginalCount)
