@@ -4,7 +4,9 @@
 
 Picnic is a calm, native SwiftUI photo library cleaner for iPhone, inspired by [Picnic](https://picnic.photos). It turns cleaning up your camera roll into a quick daily game: swipe right to keep a photo, swipe left to archive it, and empty the Archive when you're ready to free the space. Everything happens on your iPhone. There are no ads, no swipe caps, no paywall and no tracking, and every feature, albums and Compare included, is free.
 
-It has a dark, editorial look (near-black, acid lime, violet glows, a serif for the big moments) and a set of on-device smart features: auto-built cleanup decks, a Best Shot picker, search by what's in a photo, face grouping, a trip map, shareable cards, slideshow reels, video shrinking, a growing garden with achievements, Siri shortcuts and an in-app updater for LiveContainer.
+Its other headline feature is **Shrink**, a whole tab that finds the videos eating your storage and re-encodes them into much smaller copies, one at a time or in a batch, so you can free gigabytes without losing a memory.
+
+It has a dark, editorial look (near-black, acid lime, violet glows, a serif for the big moments) and a set of on-device smart features: auto-built cleanup decks, a Best Shot picker, search by what's in a photo, face grouping, a trip map, shareable cards, slideshow reels, a growing garden with achievements, Siri shortcuts and an in-app updater for LiveContainer.
 
 - iOS 17+, iPhone only, portrait. SwiftUI, SwiftData, PhotoKit, Vision, AVFoundation, MapKit, App Intents.
 - No third-party dependencies.
@@ -13,6 +15,7 @@ It has a dark, editorial look (near-black, acid lime, violet glows, a serif for 
 ## Contents
 
 - [Features](#features)
+  - [Shrink videos](#shrink-videos)
   - [Core features](#core-features)
   - [Beyond the basics](#beyond-the-basics)
 - [Design system: "Midnight Picnic"](#design-system-midnight-picnic)
@@ -27,7 +30,21 @@ It has a dark, editorial look (near-black, acid lime, violet glows, a serif for 
 
 ## Features
 
-The app has three tabs: **Today** (the daily basket, this week's count, space freed, goal ring, On This Day and quick decks), **Explore** (Smart Stacks, Search, Memory Map, People, months and albums) and **Me** (Garden, stats, achievements, creative tools and Settings). Any deck opens in the full-screen swiper.
+The app has four tabs: **Today** (the daily basket, this week's count, space freed, goal ring, On This Day and quick decks), **Explore** (Smart Stacks, Search, Memory Map, People, months and albums), **Shrink** (your biggest videos and how much shrinking them frees) and **Me** (Garden, stats, achievements, creative tools and Settings). Any deck opens in the full-screen swiper.
+
+### Shrink videos
+
+Videos are usually the biggest thing in a camera roll, and most of them are far larger than they need to be. The **Shrink** tab (between Explore and Me, `picnic://tab/shrink`) makes them smaller without deleting anything.
+
+- **How much you could free.** A big "You could free ≈ X GB" estimate across every video that hasn't been shrunk yet, at the recommended *1080p HEVC* preset, with the number of videos, your library's total video storage, a ring showing the share shrinking would free, and a running **Freed by shrinking** total.
+- **Biggest wins.** A carousel of large cards for the videos with the biggest estimated savings: thumbnail, duration, 4K / 60 fps / HDR / Slo-mo / iCloud badges, current size → estimated size, and a one-tap **Shrink**. **Shrink all** sends every video that would save more than 50 MB to a batch. A second row shows this month's recordings worth shrinking.
+- **All videos**, sorted by saving, size, date or duration and filtered to 4K, 60 fps, HDR or slo-mo, paged 40 at a time. **Select** picks several for one batch.
+- **Custom shrinks.** Tapping any video opens its own screen: preview, *1080p HEVC*, *720p* (H.264, because AVFoundation has no HEVC 720p preset) or *Original size HEVC* with the estimated saving for each, and an optional two-thumb trim.
+- **Batch runs.** One preset for the whole batch, then the videos are shrunk one after another with per-video and overall progress and a freed counter that ticks up as each one finishes. Cancel stops the current export and skips the rest. A failure moves on to the next video, and the summary at the end ("Saved X GB across N videos") lists what failed and why, with one decision for the originals: **Archive originals** (they go to the Archive; nothing is deleted until you empty it) or **Keep both**. The screen stays on during a run.
+- **Safe copies.** Every copy, single or batch, goes through the same pipeline: it's saved as a new asset with the original's date, location and favorite flag, marked as kept and linked to its original (with the bytes it saved), and the original counts as reviewed. Already-shrunk copies and their originals are left out of the tab, so nothing gets shrunk twice.
+- **Edge cases.** Free space is checked before every export (the temporary file, the copy Photos imports and, for iCloud-only videos, the download), and a batch warns up front when it won't all fit. iCloud-only videos show a cloud badge and download progress. There are states for no photo access, limited access, no videos and "All tidy 🎉".
+- **Fast on big libraries.** Estimates come from each video's file sizes, duration and pixel size, measured off the main thread and cached per video until it changes. No video is opened to estimate it. Frame rate, HDR and iCloud state are read from the local file's video track (never downloading) for the 300 largest videos in the background.
+- **Badge.** The tab shows how many videos would each free more than 50 MB, capped at 9+. Turn it off in Settings → Shrink → Show Shrink badge. Today shows a quiet "Your videos could free ≈ X → Shrink" card when it's worth it, Me shows what shrinking has freed, and Siri knows "Shrink my videos in Picnic".
 
 ### Core features
 
@@ -66,12 +83,11 @@ All of these run on the device. Vision work happens in a background engine (`Cor
 - **Picnic Basket**. A fixed daily deck of about 20 undecided photos: some from On This Day, a few old screenshots, a chunk of one random month and random memories to fill. The same day always gives the same mix. It's the hero card on Today, and finishing baskets counts toward an achievement.
 - **Keepsake cards**. Polaroid (1 photo), Collage (4), Film strip (4) and Year in photos (9) templates, an optional instant-film look (`CIPhotoEffectInstant` plus vignette) and a caption. Rendered at 1080 px wide with `ImageRenderer`, then shared with `ShareLink` or saved to Photos.
 - **Rewind**. A 9:16 1080×1920 slideshow of up to 20 photos (a trip, the photos you kept this month or your favorites), 1.5 s each with Ken Burns pans and 0.3 s cross-fades, plus an optional serif title card. It's written frame by frame with `AVAssetWriter` (H.264, 30 fps, no audio), then shared or saved to Photos.
-- **Video Shrink**. Lists every video by size, largest first, with an estimated saving. Re-encode with *1080p HEVC*, *720p* (H.264, because AVFoundation has no HEVC 720p preset) or *Original size HEVC*, and optionally trim with a two-thumb slider. The smaller copy is saved as a new asset with the original's date, location and favorite flag. You can then move the original to the Archive.
 - **Garden of Memories and achievements** (Me). A procedural night meadow drawn with `Canvas`. Sorted photos make it lusher, finished months and sorting plant flowers, freed gigabytes grow trees and unlocked achievements add fireflies. There are 11 achievements (First Bite, Century, Thousand Club, Screenshot Slayer, Gigabyte Gardener, 10 GB Club, Month Master, Season Sweeper, Decade Diver, Basket Regular, Heart Collector) with progress rings and an unlock toast.
 - **Video autoplay in the swiper**. When a video reaches the top of the deck it plays right in the card, muted and looping, with a glass mute button (remembered app-wide), play/pause, a thin position bar and a small ring while an iCloud video downloads. The next two videos are fetched ahead so they start instantly, and only one plays at a time. Tap still opens full screen, which continues from the same moment. Live Photos play their motion once. Settings → Swiping → Autoplay videos: On, On Wi-Fi only (no iCloud downloads on cellular or in Low Data Mode) or Off.
 - **File sizes everywhere**. The top swipe card shows a glass size pill above the date ("4.2 MB · Live"), and so do the full-screen viewer and the Best Shot hero. Duplicate, Best Shot, Compare and Archive thumbnails get a small caption. Sizes are what deleting frees: every resource counts, so a Live Photo includes its video and an edited photo includes its original. They are computed off the main thread, cached by asset ID, fetched ahead for the next cards and saved to the asset's record. Every size in the app uses one format: megabytes with one decimal, then gigabytes from 1 GB ("1.23 GB"). Turn the pills off in Settings → Swiping → Show file sizes.
 - **Gentle Mode** (Settings → Feel). A calmer app for anyone who finds it overwhelming: cross-fades instead of throws and springs, no card rotation, no confetti, a static background and garden, and a muted swiper glow. It behaves like the system Reduce Motion setting, which Picnic also respects. The swiper has VoiceOver custom actions (Keep, Archive, Maybe later, Favorite, Add to album, Undo, View full screen, plus Play/Pause and Mute/Unmute on videos), and text uses Dynamic Type through `Font.custom(_:size:relativeTo:)`.
-- **Siri and Shortcuts**. Three App Intents with Siri phrases: **Start a Picnic** (opens today's basket, or On This Day as a fallback), **Shuffle My Photos**, and **How Much Space Have I Freed**, which answers without opening the app (space freed, cleanups, what's waiting in the Archive). Deep links also work: `picnic://deck/onThisDay`, `picnic://deck/shuffle`, `picnic://deck/screenshots`, `picnic://deck/month/2021-07`, `picnic://deck/album/<id>`, `picnic://archive`, `picnic://settings` and `picnic://tab/<today|explore|me>`.
+- **Siri and Shortcuts**. Four App Intents with Siri phrases: **Start a Picnic** (opens today's basket, or On This Day as a fallback), **Shuffle My Photos**, **Shrink My Videos** (opens the Shrink tab), and **How Much Space Have I Freed**, which answers without opening the app (space freed, cleanups, what shrinking saved, what's waiting in the Archive). Deep links also work: `picnic://deck/onThisDay`, `picnic://deck/shuffle`, `picnic://deck/screenshots`, `picnic://deck/month/2021-07`, `picnic://deck/album/<id>`, `picnic://archive`, `picnic://settings` and `picnic://tab/<today|explore|shrink|me>`.
 - **In-app self-update** (Settings → Updates). No account or token needed: Picnic checks this public repo's rolling `latest` release at launch (at most every 6 hours) and shows a banner when a newer build exists. Inside LiveContainer it downloads the IPA, verifies its size and SHA-256, unpacks and validates it, swaps it in for the running bundle with rollback, and hands off to LiveContainer, which re-signs it. Any failure gets a diagnostics screen and fallbacks. See [docs/SELF_UPDATE.md](docs/SELF_UPDATE.md).
 
 ## Design system: "Midnight Picnic"
@@ -223,7 +239,7 @@ The app requires `version`, `build`, `size` and `sha256`. It also accepts `build
     │   ├── Motion/               springs + Reduce Motion / Gentle Mode helpers
     │   └── Haptics/
     ├── Features/
-    │   ├── Today/  Explore/  Me/            the three tabs
+    │   ├── Today/  Explore/  Me/            tabs (Shrink lives in VideoShrink/)
     │   ├── Swiper/                          card deck, inline video autoplay, album picker, info sheet, zoom, heart burst
     │   ├── Archive/  SessionSummary/  Compare/  Albums/
     │   ├── Onboarding/  Settings/  Stats/
