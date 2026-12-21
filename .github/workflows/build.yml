@@ -16,6 +16,35 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Exports real videos through the app's own ShrinkMetadata.swift and checks the date and location survive.
+  # Its own job, so a flaky runner can fail this check without holding up the build or the release.
+  shrink-metadata:
+    name: Verify shrink metadata round-trip
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Select latest Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Compile check with the app's ShrinkMetadata.swift
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          swiftc -version
+          swiftc -swift-version 5 -parse-as-library \
+            -target "$(uname -m)-apple-macos13.0" \
+            -o build/shrink-metadata-check \
+            Picnic/Features/VideoShrink/ShrinkMetadata.swift \
+            scripts/shrink-metadata-check/ShrinkMetadataCheck.swift
+
+      - name: Export and read back
+        run: build/shrink-metadata-check
+
   build:
     name: Build unsigned IPA
     runs-on: macos-latest
