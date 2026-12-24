@@ -34,6 +34,7 @@ struct ExploreView: View {
                         PhotoAccessPrompt()
                     }
                     discoverSection
+                    toolsSection
                     monthsSection
                     albumsSection
                     smartAlbumsSection
@@ -79,6 +80,24 @@ struct ExploreView: View {
                 }
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: Tools
+
+    private var toolsSection: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            SectionHeader("Tools")
+            NavigationLink { FlattenIntroView() } label: {
+                ToolRow(
+                    title: "Edited photos",
+                    subtitle: "Keep only edits. Originals go to the Archive first.",
+                    systemImage: "wand.and.stars",
+                    tint: PicnicColor.orchid
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Explains how it works before anything is changed.")
         }
     }
 
@@ -280,6 +299,42 @@ private struct DiscoverTile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard(padding: Spacing.md)
         .contentShape(Rectangle())
+    }
+}
+
+/// A full-width entry for a tool that opens its own explained flow.
+private struct ToolRow: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: Spacing.md) {
+            Image(systemName: systemImage)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(PicnicFont.display(22))
+                    .foregroundStyle(PicnicColor.textPrimary)
+                Text(subtitle)
+                    .font(PicnicFont.caption)
+                    .foregroundStyle(PicnicColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(PicnicColor.textTertiary)
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(padding: Spacing.md)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
