@@ -276,7 +276,11 @@ struct StorageView: View {
             actionButton("Review screenshots", systemImage: "rectangle.stack", hint: "Opens your screenshots in the swiper.") {
                 appState.openDeck(.screenshots)
             }
-        case .livePhotoMotion, .editOriginals:
+        case .livePhotoMotion:
+            actionButton("Shrink Live Photos", systemImage: "livephoto", hint: "Opens the Shrink tab, where Live Photos have their own section.") {
+                appState.show(.shrink)
+            }
+        case .editOriginals:
             Label("Tools coming", systemImage: "hammer")
                 .font(PicnicFont.caption)
                 .foregroundStyle(PicnicColor.textTertiary)
