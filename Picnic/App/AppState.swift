@@ -74,7 +74,7 @@ final class AppState {
         dismissModals { $0.selectedTab = tab }
     }
 
-    /// Opens the storage breakdown in the Me tab from anywhere (the Shrink tab).
+    /// Opens the storage breakdown in the Me tab from anywhere (deep link, the Shrink tab).
     func showStorage() {
         dismissModals {
             $0.selectedTab = .me
@@ -102,7 +102,7 @@ final class AppState {
     /// Deep links:
     /// `picnic://deck/onThisDay`, `picnic://deck/shuffle`, `picnic://deck/screenshots`,
     /// `picnic://deck/month/2021-07`, `picnic://deck/album/<localIdentifier>`,
-    /// `picnic://archive`, `picnic://tab/<today|explore|shrink|me>`, `picnic://settings`.
+    /// `picnic://archive`, `picnic://tab/<today|explore|shrink|me>`, `picnic://settings`, `picnic://storage`.
     func handle(url: URL) {
         guard url.scheme == "picnic", let host = url.host else { return }
         let parts = url.pathComponents.filter { $0 != "/" }
@@ -124,6 +124,8 @@ final class AppState {
             dismissModals { $0.isArchivePresented = true }
         case "settings":
             dismissModals { $0.isSettingsPresented = true }
+        case "storage":
+            showStorage()
         case "tab":
             if let name = parts.first, let tab = AppTab(rawValue: name) {
                 show(tab)
