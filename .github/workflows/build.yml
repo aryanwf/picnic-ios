@@ -16,7 +16,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Exports real videos through the app's own ShrinkMetadata.swift and checks the date and location survive.
+  # Exports real videos through the app's own ShrinkMetadata.swift and checks the date and location survive, then
+  # rebuilds a Live Photo pair through LivePhotoBuilder.swift and checks it still pairs.
   # Its own job, so a flaky runner can fail this check without holding up the build or the release.
   shrink-metadata:
     name: Verify shrink metadata round-trip
@@ -44,6 +45,24 @@ jobs:
 
       - name: Export and read back
         run: build/shrink-metadata-check
+
+      # Builds a HEIC + MOV pair through the app's LivePhotoBuilder.swift (the "Keep motion, compress" path) and
+      # checks they share a content identifier, the movie has its still-image-time track, and EXIF date and GPS stay.
+      - name: Compile check with the app's LivePhotoBuilder.swift
+        if: success() || failure()
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          swiftc -swift-version 5 -parse-as-library -O \
+            -target "$(uname -m)-apple-macos13.0" \
+            -o build/live-photo-check \
+            Picnic/Features/LivePhotoShrink/LivePhotoBuilder.swift \
+            Picnic/Features/VideoShrink/ShrinkMetadata.swift \
+            scripts/live-photo-check/LivePhotoCheck.swift
+
+      - name: Build a Live Photo pair and read back
+        if: success() || failure()
+        run: build/live-photo-check
 
   build:
     name: Build unsigned IPA
