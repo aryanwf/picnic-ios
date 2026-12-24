@@ -30,7 +30,7 @@ It has a dark, editorial look (near-black, acid lime, violet glows, a serif for 
 
 ## Features
 
-The app has four tabs: **Today** (the daily basket, this week's count, space freed, goal ring, On This Day and quick decks), **Explore** (Smart Stacks, Search, Memory Map, People, months and albums), **Shrink** (your biggest videos and how much shrinking them frees) and **Me** (Garden, stats, achievements, creative tools and Settings). Any deck opens in the full-screen swiper.
+The app has four tabs: **Today** (the daily basket, this week's count, space freed, goal ring, On This Day and quick decks), **Explore** (Smart Stacks, Search, Memory Map, People, months and albums), **Shrink** (your biggest videos and Live Photos and how much shrinking them frees) and **Me** (Garden, stats, achievements, creative tools and Settings). Any deck opens in the full-screen swiper.
 
 ### Shrink videos
 
@@ -44,6 +44,11 @@ Videos are usually the biggest thing in a camera roll, and most of them are far 
 - **Safe copies.** Every copy, single or batch, goes through the same pipeline: it's saved as a new asset with the original's date, location and favorite flag, marked as kept and linked to its original (with the bytes it saved), and the original counts as reviewed. Already-shrunk copies and their originals are left out of the tab, so nothing gets shrunk twice.
 - **Edge cases.** Free space is checked before every export (the temporary file, the copy Photos imports and, for iCloud-only videos, the download), and a batch warns up front when it won't all fit. iCloud-only videos show a cloud badge and download progress. There are states for no photo access, limited access, no videos and "All tidy 🎉".
 - **Fast on big libraries.** Estimates come from each video's file sizes, duration and pixel size, measured off the main thread and cached per video until it changes. No video is opened to estimate it. Frame rate, HDR and iCloud state are read from the local file's video track (never downloading) for the 300 largest videos in the background.
+- **Live Photos.** A Live Photo is a photo plus a ~3 s video, often 10–15 MB together. The tab's **Live Photos** section shows what shrinking them would free, the biggest few, **See all** (sorted by estimated saving) and **Shrink all** with one mode for the whole batch:
+  - **Still only** keeps the photo byte for byte (the edited version if you edited it, so your edit stays the visible image) and drops the motion. It's saved as a new, non-Live photo, and the saving is about the size of the motion.
+  - **Keep motion, compress** rebuilds a smaller Live Photo: the photo is re-encoded to HEIC at quality 0.8 with all of its EXIF, GPS, orientation and HDR gain map, and the motion is re-encoded to HEVC at about 3 Mbit/s with its audio and date/location metadata. Both files get one new content identifier (`{MakerApple}["17"]` in the HEIC, `com.apple.quicktime.content.identifier` plus a `com.apple.quicktime.still-image-time` track in the movie), so Photos pairs them into a Live Photo again. If Photos ever turns down the HEIC pair, the photo is written again as JPEG and saved once more.
+
+  Tapping a Live Photo builds a preview copy first, with exact before/after sizes and, for Keep motion, a zoomable before/after of the photo; nothing is saved until you tap **Save copy**. Copies keep date, location, albums, favorite and hidden state, are named `Picnic-Live-<UUID>` (so they never show up as candidates again), are marked as kept and linked to the original, and count toward **Freed by shrinking**. Batches use the same queue, summary and **Archive originals / Keep both** decision as videos. Face tags, Loop and Bounce effects and edit history are Photos-only data and stay with the original. iCloud-only Live Photos download first with progress, and free space is checked before each one.
 - **Badge.** The tab shows how many videos would each free more than 50 MB, capped at 9+. Turn it off in Settings → Shrink → Show Shrink badge. Today shows a quiet "Your videos could free ≈ X → Shrink" card when it's worth it, Me shows what shrinking has freed, and Siri knows "Shrink my videos in Picnic".
 
 ### Core features
@@ -111,7 +116,7 @@ The design system lives in `Picnic/DesignSystem`. Features use these tokens inst
 - The network is touched only in these cases:
   - **Self-update**: anonymous downloads of `version.json` and the IPA from this repo's public release links on `github.com` and GitHub's storage host. Nothing identifies you beyond your IP address. If you add the optional token, checks go to `api.github.com` with it instead. The token is only ever sent to `api.github.com`, is dropped when GitHub redirects to storage, is kept in the Keychain on this device only and never appears in logs or diagnostics.
   - **Reverse geocoding** with Apple's `CLGeocoder` for Memory Map trip names and the info sheet's place line. This sends a coordinate to Apple. Results are cached and rate-limited.
-  - **iCloud Photos downloads** that iOS performs when you open a full-resolution photo, a video autoplays in the swiper (not on cellular with "On Wi-Fi only") or you shrink a video that is only in iCloud. Background analysis never downloads, so iCloud-only photos are skipped.
+  - **iCloud Photos downloads** that iOS performs when you open a full-resolution photo, a video autoplays in the swiper (not on cellular with "On Wi-Fi only") or you shrink a video or Live Photo that is only in iCloud. Background analysis never downloads, so iCloud-only photos are skipped.
 
 ## Requirements
 
@@ -158,6 +163,8 @@ If you do have a Mac, the same steps work locally: `brew install xcodegen && xco
 ## CI and releases
 
 The workflow runs on pushes to `main`, on pull requests against `main` and on manual dispatch. Every run builds the IPA and uploads it as a workflow artifact named `Picnic-<version>-<build>`. On failure the build log is uploaded instead.
+
+A separate job, **Verify shrink metadata round-trip**, compiles the app's own platform-neutral files into macOS command-line checks and runs them on real files. `scripts/shrink-metadata-check` exports test videos through `ShrinkMetadata.swift` and checks date, location and orientation survive. `scripts/live-photo-check` builds an iPhone-like HEIC + MOV pair, rebuilds it through `LivePhotoBuilder.swift` exactly as "Keep motion, compress" does, and fails unless both files carry the same new content identifier, the movie has its still-image-time track at the still's moment, and the photo's EXIF date, GPS and orientation are kept.
 
 **PR builds never publish.** They compute the version that merging would produce and show it, with the notes, in the run summary ("Would publish Picnic X.Y.Z (n)"). Only a push to `main` tags and publishes. Pushes to `main` share one concurrency group (`publish-main`) and run one at a time, so two pushes never get the same version. CI only pushes tags, never commits.
 
@@ -239,12 +246,12 @@ The app requires `version`, `build`, `size` and `sha256`. It also accepts `build
     │   ├── Motion/               springs + Reduce Motion / Gentle Mode helpers
     │   └── Haptics/
     ├── Features/
-    │   ├── Today/  Explore/  Me/            tabs (Shrink lives in VideoShrink/)
+    │   ├── Today/  Explore/  Me/            tabs (Shrink lives in VideoShrink/, its Live Photos section in LivePhotoShrink/)
     │   ├── Swiper/                          card deck, inline video autoplay, album picker, info sheet, zoom, heart burst
     │   ├── Archive/  SessionSummary/  Compare/  Albums/
     │   ├── Onboarding/  Settings/  Stats/
     │   ├── SmartStacks/  Search/  People/  MemoryMap/  Basket/
-    │   ├── Keepsake/  Rewind/  VideoShrink/  Garden/
+    │   ├── Keepsake/  Rewind/  VideoShrink/  LivePhotoShrink/  Garden/
     │   ├── Intents/                         App Intents + router
     │   └── Update/                          banner, update sheet, failure screen, log view
     └── Resources/                Info.plist, Assets.xcassets, bundled fonts (OFL)
@@ -260,6 +267,7 @@ Conventions:
 ## Known limitations
 
 - **Not tested on a device yet.** Everything is built in CI only, with no unit or UI tests. Expect rough edges, especially in PhotoKit permission flows, large libraries, the LiveContainer update path and performance on older phones.
+- **Rebuilt Live Photos are verified in CI, not on a phone.** CI proves the rebuilt HEIC and MOV carry matching identifiers and the still-image-time track, but whether Photos joins them is only known on a device. If Photos refuses the pair, nothing is saved and the run lists it as failed; Still only doesn't depend on pairing.
 - **The thresholds are heuristics.** Blur (Laplacian variance < 60), dark or uniform frames, near-duplicate distances (0.42 / 0.55), face clustering (0.62, at least 3 faces), the giant-video size (150 MB) and trip detection (80 km, 48 h, at least 6 photos) are first guesses that haven't been tuned on real libraries. They live in `AnalysisThresholds` and `TripDetector` and are easy to change.
 - **Analysis runs only while Picnic is open.** There is no `BGProcessingTask`. A big library takes a while to index, and the onboarding and Settings copy that says "while charging" overstates it. iCloud-only photos that have no local copy are skipped.
 - **Best Shot doesn't check for open eyes.** It uses sharpness, face capture quality and (iOS 18+) aesthetics. Without iOS 18 the aesthetics signal is missing.
