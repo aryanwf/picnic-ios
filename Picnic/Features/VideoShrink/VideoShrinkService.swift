@@ -147,10 +147,13 @@ final class ShrinkHandle {
     fileprivate var session: AVAssetExportSession?
     /// Set from inside the PhotoKit request call, so it lives in a plain box rather than on the actor.
     fileprivate let request = RequestIDBox()
+    /// Stops work that isn't an export session or a video request (Live Photo downloads and rebuilds).
+    var cancelHandler: (() -> Void)?
 
     func cancel() {
         isCancelled = true
         session?.cancelExport()
+        cancelHandler?()
         if let requestID = request.value {
             PHImageManager.default().cancelImageRequest(requestID)
         }
