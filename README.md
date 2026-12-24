@@ -17,6 +17,7 @@ It has a dark, editorial look (near-black, acid lime, violet glows, a serif for 
 - [Features](#features)
   - [Shrink videos](#shrink-videos)
   - [Where your space goes](#where-your-space-goes)
+  - [Keep only edits](#keep-only-edits)
   - [Core features](#core-features)
   - [Beyond the basics](#beyond-the-basics)
 - [Design system: "Midnight Picnic"](#design-system-midnight-picnic)
@@ -31,7 +32,7 @@ It has a dark, editorial look (near-black, acid lime, violet glows, a serif for 
 
 ## Features
 
-The app has four tabs: **Today** (the daily basket, this week's count, space freed, goal ring, On This Day and quick decks), **Explore** (Smart Stacks, Search, Memory Map, People, months and albums), **Shrink** (your biggest videos and Live Photos and how much shrinking them frees) and **Me** (Garden, stats, where your space goes, achievements, creative tools and Settings). Any deck opens in the full-screen swiper.
+The app has four tabs: **Today** (the daily basket, this week's count, space freed, goal ring, On This Day and quick decks), **Explore** (Smart Stacks, Search, Memory Map, People, the Edited photos tool, months and albums), **Shrink** (your biggest videos and Live Photos and how much shrinking them frees) and **Me** (Garden, stats, where your space goes, achievements, creative tools and Settings). Any deck opens in the full-screen swiper.
 
 ### Shrink videos
 
@@ -63,6 +64,19 @@ Before picking what to shrink, the **Storage** screen shows what the library is 
 - **Biggest months** (tap one to sort it) and the **20 largest items**.
 - **Most Compatible tip.** When many recent camera-style photos (camera-sized `IMG_####.JPG` files from the last two years) are JPEGs, a tip suggests switching to High Efficiency in Settings › Camera › Formats.
 - **Fast and honest.** Measuring reads metadata only, never the photos, on a background actor with four parallel readers and a "Measuring… 42%" progress line. Results are cached on disk per asset with its modification date and PhotoKit's persistent change token, so later visits only read new or changed items, and an unchanged library isn't read at all. `fileSize` and `locallyAvailable` aren't public API, so each read checks `responds(to:)` first and a missing key counts as unknown. The screen also says that the totals won't match Settings › iPhone Storage exactly, and that hidden items and Recently Deleted aren't counted.
+
+### Keep only edits
+
+When you edit a photo, Apple Photos keeps the untouched original next to the edited render so you can revert, and the photo can take nearly twice the space. **Explore → Tools → Edited photos** lets you keep only the edit. It's a separate, explained flow on purpose: it isn't in the Shrink tab, the swiper, the basket, any one-tap action or Siri.
+
+- **Explanation first.** The entry opens a screen that says what happens and what can't be kept, before anything is scanned.
+- **Finding them.** Assets are filtered on `hasAdjustments` first, then only edited ones have their resources read off the main thread: a photo qualifies when it has adjustment data, a rendered full-size photo and the original photo. The saving is everything except the render (the original plus the adjustment data). Verdicts are cached per photo until it changes. Sizes are read only when the resource answers to `fileSize`, so the private key can never crash the app. Flattened copies, originals that already have one and anything in the Archive are left out.
+- **Photos only, for now.** Edited Live Photos (the motion would be lost), edited videos and RAW + JPEG pairs (the RAW would be lost) are counted and left as they are.
+- **Review.** A grid of edited photos with each one's saving and an Edited / Original switch for the whole grid. Long-press (or the VoiceOver action) opens a big compare view: side by side, or one at a time, with the sizes. Nothing is selected to begin with. **Select all** asks for a second confirmation.
+- **Confirm.** A sheet says plainly: "The edit becomes permanent. You won't be able to revert to the original in Photos. Originals go to the Archive; nothing is deleted until you empty it." Confirming takes a deliberate **press and hold** (about 1.6 s, with a filling bar); VoiceOver users double-tap the clearly labelled button. One calm line notes that Photos-only extras (face tags, edit history, Live effects) aren't kept.
+- **Saving.** One photo at a time: free space is checked, the `.fullSizePhoto` render is written out with `PHAssetResourceManager` (downloading from iCloud with progress if needed) and checked to be a readable image, then saved as a new photo (`PHAssetCreationRequest`, `.photo` resource, named `Picnic-Edit-<original name>`) with the original's date, location, favorite and hidden state, in the same albums. Only once Photos confirms the new copy is it marked kept and linked to its original (`AssetRecord.flattenedFromAssetID`, an optional field so existing stores migrate lightweight), and only then does the original go to Picnic's Archive. The feature never deletes anything; emptying the Archive (with the system confirmation, then Recently Deleted) is still the only way anything leaves the library. Running out of space stops the run safely.
+- **Summary and Undo.** "Saved ≈ X across N photos", what was left as it was and why, **Review in Archive**, and **Undo**: the run's new copies go to the Archive and the originals come back, as long as the originals are still there. The last run's Undo is also offered on the explanation screen later.
+- **Access.** It needs full photo access (so copies can join the original's albums). Limited access gets a calm explanation and a Settings button.
 
 ### Core features
 
@@ -129,7 +143,7 @@ The design system lives in `Picnic/DesignSystem`. Features use these tokens inst
 - The network is touched only in these cases:
   - **Self-update**: anonymous downloads of `version.json` and the IPA from this repo's public release links on `github.com` and GitHub's storage host. Nothing identifies you beyond your IP address. If you add the optional token, checks go to `api.github.com` with it instead. The token is only ever sent to `api.github.com`, is dropped when GitHub redirects to storage, is kept in the Keychain on this device only and never appears in logs or diagnostics.
   - **Reverse geocoding** with Apple's `CLGeocoder` for Memory Map trip names and the info sheet's place line. This sends a coordinate to Apple. Results are cached and rate-limited.
-  - **iCloud Photos downloads** that iOS performs when you open a full-resolution photo, a video autoplays in the swiper (not on cellular with "On Wi-Fi only") or you shrink a video or Live Photo that is only in iCloud. Background analysis never downloads, so iCloud-only photos are skipped.
+  - **iCloud Photos downloads** that iOS performs when you open a full-resolution photo, a video autoplays in the swiper (not on cellular with "On Wi-Fi only"), you shrink a video or Live Photo or you keep only the edit of a photo that is only in iCloud. Background analysis never downloads, so iCloud-only photos are skipped.
 
 ## Requirements
 
@@ -266,6 +280,7 @@ The app requires `version`, `build`, `size` and `sha256`. It also accepts `build
     │   ├── SmartStacks/  Search/  People/  MemoryMap/  Basket/
     │   ├── Keepsake/  Rewind/  VideoShrink/  LivePhotoShrink/  Garden/
     │   ├── Storage/                         "Where your space goes": per-resource measurer (actor + disk cache), breakdown, grids
+    │   ├── Flatten/                         "Keep only edits": scan, review, hold-to-confirm, save, undo
     │   ├── Intents/                         App Intents + router
     │   └── Update/                          banner, update sheet, failure screen, log view
     └── Resources/                Info.plist, Assets.xcassets, bundled fonts (OFL)
