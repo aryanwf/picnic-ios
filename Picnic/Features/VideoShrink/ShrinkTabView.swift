@@ -19,21 +19,30 @@ struct ShrinkTabView: View {
     @State private var isSelecting = false
     @State private var selection: Set<String> = []
     @State private var route: Route?
+    @State private var liveMode: LivePhotoShrinkMode = .recommended
 
     private static let pageStep = 40
 
     private var library: ShrinkLibraryModel { ShrinkLibraryModel.shared }
+    private var liveLibrary: LivePhotoLibraryModel { LivePhotoLibraryModel.shared }
     private var queue: ShrinkQueue { ShrinkQueue.shared }
+
+    /// Re-measures the Live Photos (from the cache, so it's cheap) after library and access changes.
+    private var liveRefreshKey: String {
+        "\(photos.changeToken)|\(photos.authorization.canRead)|\(photos.authorization == .limited)"
+    }
 
     /// The tab's one sheet. Switching the route swaps the sheet, so the queue sheet can turn into the summary.
     enum Route: Identifiable {
         case batch(ShrinkBatchRequest)
+        case liveBatch(LivePhotoBatchRequest)
         case queue
         case summary(ShrinkQueue.Summary)
 
         var id: String {
             switch self {
             case .batch(let request): return "batch-\(request.id)"
+            case .liveBatch(let request): return "live-batch-\(request.id)"
             case .queue: return "queue"
             case .summary(let summary): return "summary-\(summary.id)"
             }
@@ -48,8 +57,22 @@ struct ShrinkTabView: View {
                 .navigationDestination(for: ShrinkVideoItem.self) { item in
                     VideoShrinkDetailView(item: item)
                 }
+                .navigationDestination(for: LivePhotoItem.self) { item in
+                    LivePhotoShrinkDetailView(item: item, mode: liveMode)
+                }
+                .navigationDestination(for: LivePhotoListRoute.self) { listRoute in
+                    LivePhotoListView(mode: listRoute.mode)
+                }
                 .toolbar { toolbar }
                 .safeAreaInset(edge: .bottom) { selectionBar }
+        }
+        .task(id: liveRefreshKey) {
+            if liveLibrary.hasLoaded {
+                // Library changes often come in bursts (a save, then iCloud updates), so let them settle.
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                if Task.isCancelled { return }
+            }
+            await liveLibrary.refresh(photos: photos, context: modelContext)
         }
         .sheet(item: $route) { route in
             Group {
@@ -58,6 +81,8 @@ struct ShrinkTabView: View {
                     ShrinkBatchSheet(request: request) {
                         endSelection()
                     }
+                case .liveBatch(let request):
+                    LivePhotoBatchSheet(request: request)
                 case .queue:
                     ShrinkQueueSheet()
                 case .summary(let summary):
@@ -84,7 +109,7 @@ struct ShrinkTabView: View {
             }
         } else if !library.hasLoaded && library.items.isEmpty {
             measuringState
-        } else if library.hasLoaded && library.total == 0 {
+        } else if library.hasLoaded && library.total == 0 && liveLibrary.hasLoaded && liveLibrary.total == 0 {
             ShrinkEmptyState(
                 title: "No videos yet",
                 systemImage: "film",
@@ -144,6 +169,11 @@ struct ShrinkTabView: View {
                 if !library.recent.isEmpty && !isSelecting {
                     recentSection
                 }
+                if !isSelecting {
+                    LivePhotoShrinkSection(mode: $liveMode, isLimited: photos.authorization == .limited) { request in
+                        route = .liveBatch(request)
+                    }
+                }
 
                 if !library.items.isEmpty {
                     allVideosSection
@@ -160,6 +190,7 @@ struct ShrinkTabView: View {
         .onChange(of: filter) { _, _ in pageSize = Self.pageStep }
         .refreshable {
             await library.refresh(photos: photos, context: modelContext, force: true)
+            await liveLibrary.refresh(photos: photos, context: modelContext, force: true)
         }
     }
 

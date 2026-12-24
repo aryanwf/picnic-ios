@@ -139,7 +139,7 @@ struct ShrinkJobRow: View {
             CreativeThumbnail(assetID: job.id, cornerRadius: 10, pointSize: 52)
                 .frame(width: 48, height: 48)
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(job.item.resolutionLabel) · \(job.item.durationText) · \(ByteFormatter.string(job.item.bytes))")
+                Text(job.detailText)
                     .font(PicnicFont.subheadline)
                     .foregroundStyle(PicnicColor.textPrimary)
                     .monospacedDigit()
@@ -160,7 +160,7 @@ struct ShrinkJobRow: View {
         }
         .glassCard(cornerRadius: Radius.md, padding: Spacing.sm)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(ShrinkA11y.label(for: job.item)). \(job.state.text)")
+        .accessibilityLabel("\(job.accessibilityText). \(job.state.text)")
     }
 
     @ViewBuilder
@@ -368,8 +368,8 @@ struct ShrinkSummarySheet: View {
                     }
                     if summary.cancelledCount > 0 {
                         Text(summary.cancelledCount == 1
-                             ? "1 video wasn't shrunk because the run was stopped."
-                             : "\(summary.cancelledCount) videos weren't shrunk because the run was stopped.")
+                             ? "1 wasn't shrunk because the run was stopped."
+                             : "\(summary.cancelledCount) weren't shrunk because the run was stopped.")
                             .font(PicnicFont.footnote)
                             .foregroundStyle(PicnicColor.textSecondary)
                     }
@@ -405,7 +405,7 @@ struct ShrinkSummarySheet: View {
                     .foregroundStyle(PicnicColor.lime)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                Text(count == 1 ? "across 1 video" : "across \(count) videos")
+                Text("across \(summary.countText)")
                     .font(PicnicFont.display(26, italic: true, relativeTo: .title2))
                     .foregroundStyle(PicnicColor.textPrimary)
             } else {

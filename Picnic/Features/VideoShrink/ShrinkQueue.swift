@@ -57,11 +57,53 @@ final class ShrinkQueue {
     }
 
     struct Job: Identifiable {
-        let item: ShrinkVideoItem
-        let preset: ShrinkPreset
+        /// A video re-encoded with a preset, or a Live Photo shrunk in one of its modes.
+        enum Work {
+            case video(ShrinkVideoItem, ShrinkPreset)
+            case livePhoto(LivePhotoItem, LivePhotoShrinkMode)
+        }
+
+        let work: Work
         var state: State = .waiting
 
-        var id: String { item.id }
+        init(item: ShrinkVideoItem, preset: ShrinkPreset) {
+            work = .video(item, preset)
+        }
+
+        init(livePhoto: LivePhotoItem, mode: LivePhotoShrinkMode) {
+            work = .livePhoto(livePhoto, mode)
+        }
+
+        var id: String {
+            switch work {
+            case .video(let item, _): return item.id
+            case .livePhoto(let item, _): return item.id
+            }
+        }
+
+        var isLivePhoto: Bool {
+            if case .livePhoto = work { return true }
+            return false
+        }
+
+        /// One line for the queue row: "4K · 1:23 · 512.0 MB" or "Live Photo · Still only · 12.3 MB".
+        var detailText: String {
+            switch work {
+            case .video(let item, _):
+                return "\(item.resolutionLabel) · \(item.durationText) · \(ByteFormatter.string(item.bytes))"
+            case .livePhoto(let item, let mode):
+                return "Live Photo · \(mode.title) · \(ByteFormatter.string(item.bytes))"
+            }
+        }
+
+        var accessibilityText: String {
+            switch work {
+            case .video(let item, _):
+                return ShrinkA11y.label(for: item)
+            case .livePhoto(let item, let mode):
+                return "Live Photo, \(ByteFormatter.spoken(item.bytes)), \(mode.title)"
+            }
+        }
     }
 
     /// What the summary sheet shows when a run ends.
@@ -70,9 +112,19 @@ final class ShrinkQueue {
         let outcomes: [ShrinkOutcome]
         let failures: [Job]
         let cancelledCount: Int
+        /// How many of `outcomes` are Live Photos, for the wording.
+        var livePhotoCount = 0
 
         var savedBytes: Int64 { outcomes.reduce(Int64(0)) { $0 + $1.savedBytes } }
         var originalBytes: Int64 { outcomes.reduce(Int64(0)) { $0 + $1.originalBytes } }
+
+        /// "1 video", "3 Live Photos", or "4 items" for a mixed run.
+        var countText: String {
+            let count = outcomes.count
+            if livePhotoCount == 0 { return count == 1 ? "1 video" : "\(count) videos" }
+            if livePhotoCount == count { return count == 1 ? "1 Live Photo" : "\(count) Live Photos" }
+            return "\(count) items"
+        }
     }
 
     private(set) var jobs: [Job] = []
@@ -86,6 +138,7 @@ final class ShrinkQueue {
     @ObservationIgnored private var handle: ShrinkHandle?
     @ObservationIgnored private var context: ModelContext?
     @ObservationIgnored private var outcomes: [ShrinkOutcome] = []
+    @ObservationIgnored private var livePhotoOutcomes = 0
 
     private init() {}
 
@@ -114,16 +167,28 @@ final class ShrinkQueue {
 
     /// Queues `items` with `preset`. Starts a run, or adds to the running one.
     func enqueue(_ items: [ShrinkVideoItem], preset: ShrinkPreset, context: ModelContext) {
-        let fresh = items.filter { !contains($0.id) }
+        enqueue(jobs: items.map { Job(item: $0, preset: preset) }, context: context)
+    }
+
+    /// Queues Live Photos with one `mode` for all of them. Starts a run, or adds to the running one.
+    func enqueue(livePhotos items: [LivePhotoItem], mode: LivePhotoShrinkMode, context: ModelContext) {
+        enqueue(jobs: items.map { Job(livePhoto: $0, mode: mode) }, context: context)
+    }
+
+    private func enqueue(jobs newJobs: [Job], context: ModelContext) {
+        var seen = Set<String>()
+        let fresh = newJobs.filter { !contains($0.id) && seen.insert($0.id).inserted }
         guard !fresh.isEmpty else { return }
         if !isRunning {
             summary = nil
             jobs = []
             outcomes = []
+            livePhotoOutcomes = 0
             freedBytes = 0
         }
-        jobs.removeAll { item in fresh.contains { $0.id == item.id } }
-        jobs.append(contentsOf: fresh.map { Job(item: $0, preset: preset) })
+        let freshIDs = Set(fresh.map(\.id))
+        jobs.removeAll { freshIDs.contains($0.id) }
+        jobs.append(contentsOf: fresh)
         self.context = context
         guard !isRunning else { return }
         isRunning = true
@@ -159,13 +224,21 @@ final class ShrinkQueue {
             let id = job.id
             let handle = ShrinkHandle()
             self.handle = handle
-            let result = await ShrinkPipeline.shrink(
-                item: job.item,
-                preset: job.preset,
-                needsDownload: ShrinkLibraryModel.shared.needsDownload(id),
-                handle: handle
-            ) { [weak self] phase in
-                self?.apply(phase, to: id)
+            let result: Result<ShrinkOutcome, ShrinkFailure>
+            switch job.work {
+            case let .video(item, preset):
+                result = await ShrinkPipeline.shrink(
+                    item: item,
+                    preset: preset,
+                    needsDownload: ShrinkLibraryModel.shared.needsDownload(id),
+                    handle: handle
+                ) { [weak self] phase in
+                    self?.apply(phase, to: id)
+                }
+            case let .livePhoto(item, mode):
+                result = await LivePhotoShrinkPipeline.shrink(item: item, mode: mode, handle: handle) { [weak self] phase in
+                    self?.apply(phase, to: id)
+                }
             }
             self.handle = nil
 
@@ -177,12 +250,18 @@ final class ShrinkQueue {
                 outcomes.append(outcome)
                 setState(.done(saved: outcome.savedBytes), for: id)
                 withPicnicAnimation(Motion.smooth) { freedBytes += outcome.savedBytes }
-                ShrinkLibraryModel.shared.markShrunk(id)
+                if job.isLivePhoto {
+                    livePhotoOutcomes += 1
+                    LivePhotoLibraryModel.shared.markShrunk(id)
+                } else {
+                    ShrinkLibraryModel.shared.markShrunk(id)
+                }
                 Haptics.impact(.light)
             case .failure(.cancelled):
                 setState(.cancelled, for: id)
             case .failure(let failure):
-                setState(.failed(failure.errorDescription ?? "Couldn't shrink this video."), for: id)
+                let fallback = job.isLivePhoto ? "Couldn't shrink this Live Photo." : "Couldn't shrink this video."
+                setState(.failed(failure.errorDescription ?? fallback), for: id)
             }
         }
 
@@ -207,7 +286,7 @@ final class ShrinkQueue {
         } else {
             Haptics.warning()
         }
-        summary = Summary(outcomes: outcomes, failures: failures, cancelledCount: cancelled)
+        summary = Summary(outcomes: outcomes, failures: failures, cancelledCount: cancelled, livePhotoCount: livePhotoOutcomes)
     }
 
     private func apply(_ phase: ShrinkPhase, to id: String) {
