@@ -41,6 +41,8 @@ final class AppState {
     var activeDeck: DeckSource?
     var isArchivePresented = false
     var isSettingsPresented = false
+    /// The storage breakdown, pushed in the Me tab.
+    var isStorageShown = false
 
     func openDeck(_ source: DeckSource) {
         activeDeck = source
@@ -70,6 +72,14 @@ final class AppState {
     /// Switches to a tab from outside it (deep links, intents, teaser cards), dismissing whatever modal is up.
     func show(_ tab: AppTab) {
         dismissModals { $0.selectedTab = tab }
+    }
+
+    /// Opens the storage breakdown in the Me tab from anywhere (the Shrink tab).
+    func showStorage() {
+        dismissModals {
+            $0.selectedTab = .me
+            $0.isStorageShown = true
+        }
     }
 
     /// Dismisses the swiper and sheets, then runs `then` once they're gone.

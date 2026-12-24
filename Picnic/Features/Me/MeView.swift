@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 /// Me tab (spec 6.7): big numbers, the Garden of Memories, stats (including what shrinking freed, which jumps to
-/// the Shrink tab), achievements and links to Archive, Rewind, Keepsake and Settings.
+/// the Shrink tab), the "Where your space goes" storage card, achievements and links to Archive, Rewind, Keepsake and Settings.
 struct MeView: View {
     @Environment(AppState.self) private var appState
     @Environment(PhotoLibraryService.self) private var photos
@@ -39,6 +39,7 @@ struct MeView: View {
                     gardenCard(stats)
                     StatsSummaryGrid(stats: stats)
                     shrinkStat
+                    StorageMeCard()
 
                     NavigationLink {
                         StatsView()
@@ -65,6 +66,9 @@ struct MeView: View {
             .scrollIndicators(.hidden)
             .picnicBackground()
             .navigationTitle("Me")
+            .navigationDestination(isPresented: Bindable(appState).isStorageShown) {
+                StorageView()
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
