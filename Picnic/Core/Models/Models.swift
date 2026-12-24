@@ -56,6 +56,12 @@ final class AssetRecord {
     /// Set on a shrink copy: the original's size minus the copy's size when it was made. nil for every other asset
     /// and for copies made before this was tracked. Optional so the store migrates lightweight.
     var shrinkSavedBytes: Int64?
+    /// Set on a copy saved by "Keep only edits" (Features/Flatten): the `localIdentifier` of the edited photo it
+    /// was rendered from. nil for every other asset. Optional so the store migrates lightweight.
+    var flattenedFromAssetID: String?
+    /// Set on a "Keep only edits" copy: roughly what replacing the original saved, when it was made.
+    /// Optional so the store migrates lightweight.
+    var flattenSavedBytes: Int64?
 
     var similarGroup: SimilarGroup?
     var trip: Trip?
