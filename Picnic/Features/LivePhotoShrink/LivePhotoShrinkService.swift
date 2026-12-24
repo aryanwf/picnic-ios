@@ -222,7 +222,7 @@ enum LivePhotoShrinkPipeline {
         case .stillOnly:
             result = await buildStillOnly(item: item, sources: sources, directory: directory, baseName: baseName, handle: handle, onPhase: onPhase)
         case .keepMotion:
-            result = .failure(.exportFailed("Keep motion isn't available yet."))
+            result = await buildKeepMotion(item: item, asset: asset, sources: sources, directory: directory, baseName: baseName, handle: handle, onPhase: onPhase)
         }
         if case .failure = result {
             try? FileManager.default.removeItem(at: directory)
@@ -264,8 +264,95 @@ enum LivePhotoShrinkPipeline {
         ))
     }
 
+    private static func buildKeepMotion(
+        item: LivePhotoItem,
+        asset: PHAsset,
+        sources: LivePhotoShrinkService.Sources,
+        directory: URL,
+        baseName: String,
+        handle: ShrinkHandle,
+        onPhase: @escaping (ShrinkPhase) -> Void
+    ) async -> Result<LivePhotoShrinkResult, ShrinkFailure> {
+        let stillType = sources.still.uniformTypeIdentifier
+        let sourceStill = directory.appendingPathComponent("source-still")
+            .appendingPathExtension(LivePhotoShrinkService.fileExtension(for: stillType, fallback: "heic"))
+        let sourceMotion = directory.appendingPathComponent("source-motion.mov")
 
-    /// Adds the built copy to Photos.
+        // Downloads take the first fifth of the progress bar, split by file size.
+        let stillShare = item.stillBytes + item.motionBytes > 0
+            ? Double(item.stillBytes) / Double(item.stillBytes + item.motionBytes)
+            : 0.5
+        do {
+            try await LivePhotoShrinkService.write(sources.still, to: sourceStill, handle: handle) { value in
+                onPhase(.downloading(value * stillShare))
+            }
+            try await LivePhotoShrinkService.write(sources.motion, to: sourceMotion, handle: handle) { value in
+                onPhase(.downloading(stillShare + value * (1 - stillShare)))
+            }
+        } catch {
+            return .failure(failure(for: error, handle: handle))
+        }
+        if handle.isCancelled { return .failure(.cancelled) }
+
+        onPhase(.exporting(0))
+        let identifier = LivePhotoBuilder.newContentIdentifier()
+        let still: LivePhotoBuilder.StillOutput
+        do {
+            still = try await Task.detached(priority: .userInitiated) {
+                try LivePhotoBuilder.writeStill(from: sourceStill, to: directory, baseName: baseName, contentIdentifier: identifier)
+            }.value
+        } catch {
+            return .failure(failure(for: error, handle: handle))
+        }
+        if handle.isCancelled { return .failure(.cancelled) }
+        onPhase(.exporting(0.15))
+
+        let motionAsset = AVURLAsset(url: sourceMotion)
+        let entries = await ShrinkMetadata.entries(of: motionAsset)
+        let library = ShrinkMetadata.Library(creationDate: asset.creationDate, location: asset.location)
+        let metadata = ShrinkMetadata.exportItems(from: entries, library: library)
+        let stillTime = await LivePhotoBuilder.stillImageTime(in: motionAsset)
+        if stillTime == nil {
+            liveShrinkLog.notice("No still-image-time in the source motion, using the middle")
+        }
+
+        let cancelFlag = LivePhotoBuilder.CancelFlag()
+        handle.cancelHandler = { cancelFlag.cancel() }
+        defer { handle.cancelHandler = nil }
+        if handle.isCancelled { return .failure(.cancelled) }
+        let movieURL = directory.appendingPathComponent(baseName).appendingPathExtension("mov")
+        let movie: LivePhotoBuilder.VideoOutput
+        do {
+            movie = try await LivePhotoBuilder.writeVideo(
+                from: motionAsset,
+                to: movieURL,
+                contentIdentifier: identifier,
+                stillTime: stillTime,
+                metadata: metadata,
+                cancel: cancelFlag
+            ) { value in
+                DispatchQueue.main.async { onPhase(.exporting(0.15 + 0.85 * value)) }
+            }
+        } catch {
+            return .failure(failure(for: error, handle: handle))
+        }
+        let copyBytes = still.bytes + movie.bytes
+        if item.bytes > 0 && copyBytes >= item.bytes { return .failure(.exportFailed(notSmallerMessage)) }
+        return .success(LivePhotoShrinkResult(
+            item: item,
+            mode: .keepMotion,
+            directory: directory,
+            stillURL: still.url,
+            stillTypeIdentifier: still.format.typeIdentifier as String,
+            movieURL: movie.url,
+            sourceStillURL: sourceStill,
+            contentIdentifier: identifier,
+            copyBytes: copyBytes
+        ))
+    }
+
+    /// Adds the built copy to Photos. If Photos turns down a rebuilt pair with a HEIC still, the still is written
+    /// again as JPEG with the same identifier and saved once more.
     static func save(
         _ result: LivePhotoShrinkResult,
         handle: ShrinkHandle,
@@ -278,9 +365,58 @@ enum LivePhotoShrinkPipeline {
         onPhase(.saving)
         do {
             let copyID = try await LivePhotoShrinkService.saveCopy(result, like: asset)
-            return .success(ShrinkOutcome(originalID: result.item.id, copyID: copyID, originalBytes: result.item.bytes, copyBytes: result.copyBytes))
+            logPairing(copyID, result: result)
+            return .success(outcome(for: result, copyID: copyID, copyBytes: result.copyBytes))
         } catch {
-            return .failure(.saveFailed(error.localizedDescription))
+            guard result.mode == .keepMotion,
+                  let identifier = result.contentIdentifier,
+                  let movieURL = result.movieURL,
+                  UTType(result.stillTypeIdentifier)?.conforms(to: .heic) == true
+            else { return .failure(.saveFailed(error.localizedDescription)) }
+            liveShrinkLog.error("Photos turned down the HEIC pair (\(error.localizedDescription, privacy: .public)), trying a JPEG still")
+            let baseName = movieURL.deletingPathExtension().lastPathComponent
+            let source = result.sourceStillURL
+            let directory = result.directory
+            guard let jpeg = try? await Task.detached(priority: .userInitiated, operation: {
+                try LivePhotoBuilder.writeStill(from: source, to: directory, baseName: baseName, contentIdentifier: identifier, formats: [.jpeg])
+            }).value else {
+                return .failure(.saveFailed(error.localizedDescription))
+            }
+            let copyBytes = jpeg.bytes + result.movieBytes
+            if copyBytes >= result.item.bytes { return .failure(.exportFailed(notSmallerMessage)) }
+            let retry = LivePhotoShrinkResult(
+                item: result.item,
+                mode: result.mode,
+                directory: result.directory,
+                stillURL: jpeg.url,
+                stillTypeIdentifier: jpeg.format.typeIdentifier as String,
+                movieURL: movieURL,
+                sourceStillURL: result.sourceStillURL,
+                contentIdentifier: identifier,
+                copyBytes: copyBytes
+            )
+            do {
+                let copyID = try await LivePhotoShrinkService.saveCopy(retry, like: asset)
+                logPairing(copyID, result: retry)
+                return .success(outcome(for: retry, copyID: copyID, copyBytes: copyBytes))
+            } catch {
+                return .failure(.saveFailed(error.localizedDescription))
+            }
+        }
+    }
+
+    private static func outcome(for result: LivePhotoShrinkResult, copyID: String?, copyBytes: Int64) -> ShrinkOutcome {
+        ShrinkOutcome(originalID: result.item.id, copyID: copyID, originalBytes: result.item.bytes, copyBytes: copyBytes)
+    }
+
+    private static func logPairing(_ copyID: String?, result: LivePhotoShrinkResult) {
+        guard result.mode == .keepMotion, let copyID,
+              let copy = PHAsset.fetchAssets(withLocalIdentifiers: [copyID], options: nil).firstObject
+        else { return }
+        if copy.mediaSubtypes.contains(.photoLive) {
+            liveShrinkLog.notice("Rebuilt Live Photo saved and paired")
+        } else {
+            liveShrinkLog.error("Rebuilt copy saved but Photos doesn't list it as a Live Photo")
         }
     }
 
