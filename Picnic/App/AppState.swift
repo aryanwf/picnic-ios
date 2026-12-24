@@ -43,6 +43,8 @@ final class AppState {
     var isSettingsPresented = false
     /// The storage breakdown, pushed in the Me tab.
     var isStorageShown = false
+    /// The "Keep only edits" explanation screen, pushed in the Explore tab.
+    var isEditedPhotosShown = false
 
     func openDeck(_ source: DeckSource) {
         activeDeck = source
@@ -79,6 +81,14 @@ final class AppState {
         dismissModals {
             $0.selectedTab = .me
             $0.isStorageShown = true
+        }
+    }
+
+    /// Opens Explore › Tools › Edited photos (the explanation screen, never the review) from the storage breakdown.
+    func showEditedPhotos() {
+        dismissModals {
+            $0.selectedTab = .explore
+            $0.isEditedPhotosShown = true
         }
     }
 
