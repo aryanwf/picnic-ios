@@ -16,6 +16,7 @@ It has a dark, editorial look (near-black, acid lime, violet glows, a serif for 
 
 - [Features](#features)
   - [Shrink videos](#shrink-videos)
+  - [Where your space goes](#where-your-space-goes)
   - [Core features](#core-features)
   - [Beyond the basics](#beyond-the-basics)
 - [Design system: "Midnight Picnic"](#design-system-midnight-picnic)
@@ -30,7 +31,7 @@ It has a dark, editorial look (near-black, acid lime, violet glows, a serif for 
 
 ## Features
 
-The app has four tabs: **Today** (the daily basket, this week's count, space freed, goal ring, On This Day and quick decks), **Explore** (Smart Stacks, Search, Memory Map, People, months and albums), **Shrink** (your biggest videos and Live Photos and how much shrinking them frees) and **Me** (Garden, stats, achievements, creative tools and Settings). Any deck opens in the full-screen swiper.
+The app has four tabs: **Today** (the daily basket, this week's count, space freed, goal ring, On This Day and quick decks), **Explore** (Smart Stacks, Search, Memory Map, People, months and albums), **Shrink** (your biggest videos and Live Photos and how much shrinking them frees) and **Me** (Garden, stats, where your space goes, achievements, creative tools and Settings). Any deck opens in the full-screen swiper.
 
 ### Shrink videos
 
@@ -50,6 +51,18 @@ Videos are usually the biggest thing in a camera roll, and most of them are far 
 
   Tapping a Live Photo builds a preview copy first, with exact before/after sizes and, for Keep motion, a zoomable before/after of the photo; nothing is saved until you tap **Save copy**. Copies keep date, location, albums, favorite and hidden state, are named `Picnic-Live-<UUID>` (so they never show up as candidates again), are marked as kept and linked to the original, and count toward **Freed by shrinking**. Batches use the same queue, summary and **Archive originals / Keep both** decision as videos. Face tags, Loop and Bounce effects and edit history are Photos-only data and stay with the original. iCloud-only Live Photos download first with progress, and free space is checked before each one.
 - **Badge.** The tab shows how many videos would each free more than 50 MB, capped at 9+. Turn it off in Settings → Shrink → Show Shrink badge. Today shows a quiet "Your videos could free ≈ X → Shrink" card when it's worth it, Me shows what shrinking has freed, and Siri knows "Shrink my videos in Picnic".
+
+### Where your space goes
+
+Before picking what to shrink, the **Storage** screen shows what the library is made of. Open it from the "Where your space goes" card in Me, the link under the Shrink hero or `picnic://storage`.
+
+- **By type.** A stacked bar and one row per category, each with its size, item count and share: **Live Photo motion** (the paired video, with the average per Live Photo), **Videos**, **Photos · HEIC**, **Photos · JPEG & PNG**, **RAW & ProRAW**, **Edit originals** (the untouched original Photos keeps for every edited photo), **Screenshots**, **Burst extras** (burst frames that aren't the pick) and **Other** (edit data, audio and unknown types).
+- **Counted per file.** Every `PHAssetResource` lands in exactly one row, so a Live Photo's still and its motion are separate, and an edited photo's original `.photo` counts as an edit original while its rendered version counts under Photos. Screenshots and burst extras take all of their stills.
+- **Drill in.** Tap a row for its items as a grid, largest first, with the bytes each adds to that row. Thumbnails are requested opportunistically, never downloaded from iCloud, and cancelled when they scroll off. Tap a photo to sort the rest of the list in the swiper. Videos get a **Shrink videos** button and screenshots a **Review screenshots** button. Live Photo motion and edit originals say "Tools coming" until Picnic has a tool for them.
+- **iPhone vs iCloud.** Bytes on this iPhone, only in iCloud, and unknown, from each file's `locallyAvailable` flag where iOS has it. It's labelled as an estimate.
+- **Biggest months** (tap one to sort it) and the **20 largest items**.
+- **Most Compatible tip.** When many recent camera-style photos (camera-sized `IMG_####.JPG` files from the last two years) are JPEGs, a tip suggests switching to High Efficiency in Settings › Camera › Formats.
+- **Fast and honest.** Measuring reads metadata only, never the photos, on a background actor with four parallel readers and a "Measuring… 42%" progress line. Results are cached on disk per asset with its modification date and PhotoKit's persistent change token, so later visits only read new or changed items, and an unchanged library isn't read at all. `fileSize` and `locallyAvailable` aren't public API, so each read checks `responds(to:)` first and a missing key counts as unknown. The screen also says that the totals won't match Settings › iPhone Storage exactly, and that hidden items and Recently Deleted aren't counted.
 
 ### Core features
 
@@ -92,7 +105,7 @@ All of these run on the device. Vision work happens in a background engine (`Cor
 - **Video autoplay in the swiper**. When a video reaches the top of the deck it plays right in the card, muted and looping, with a glass mute button (remembered app-wide), play/pause, a thin position bar and a small ring while an iCloud video downloads. The next two videos are fetched ahead so they start instantly, and only one plays at a time. Tap still opens full screen, which continues from the same moment. Live Photos play their motion once. Settings → Swiping → Autoplay videos: On, On Wi-Fi only (no iCloud downloads on cellular or in Low Data Mode) or Off.
 - **File sizes everywhere**. The top swipe card shows a glass size pill above the date ("4.2 MB · Live"), and so do the full-screen viewer and the Best Shot hero. Duplicate, Best Shot, Compare and Archive thumbnails get a small caption. Sizes are what deleting frees: every resource counts, so a Live Photo includes its video and an edited photo includes its original. They are computed off the main thread, cached by asset ID, fetched ahead for the next cards and saved to the asset's record. Every size in the app uses one format: megabytes with one decimal, then gigabytes from 1 GB ("1.23 GB"). Turn the pills off in Settings → Swiping → Show file sizes.
 - **Gentle Mode** (Settings → Feel). A calmer app for anyone who finds it overwhelming: cross-fades instead of throws and springs, no card rotation, no confetti, a static background and garden, and a muted swiper glow. It behaves like the system Reduce Motion setting, which Picnic also respects. The swiper has VoiceOver custom actions (Keep, Archive, Maybe later, Favorite, Add to album, Undo, View full screen, plus Play/Pause and Mute/Unmute on videos), and text uses Dynamic Type through `Font.custom(_:size:relativeTo:)`.
-- **Siri and Shortcuts**. Four App Intents with Siri phrases: **Start a Picnic** (opens today's basket, or On This Day as a fallback), **Shuffle My Photos**, **Shrink My Videos** (opens the Shrink tab), and **How Much Space Have I Freed**, which answers without opening the app (space freed, cleanups, what shrinking saved, what's waiting in the Archive). Deep links also work: `picnic://deck/onThisDay`, `picnic://deck/shuffle`, `picnic://deck/screenshots`, `picnic://deck/month/2021-07`, `picnic://deck/album/<id>`, `picnic://archive`, `picnic://settings` and `picnic://tab/<today|explore|shrink|me>`.
+- **Siri and Shortcuts**. Four App Intents with Siri phrases: **Start a Picnic** (opens today's basket, or On This Day as a fallback), **Shuffle My Photos**, **Shrink My Videos** (opens the Shrink tab), and **How Much Space Have I Freed**, which answers without opening the app (space freed, cleanups, what shrinking saved, what's waiting in the Archive). Deep links also work: `picnic://deck/onThisDay`, `picnic://deck/shuffle`, `picnic://deck/screenshots`, `picnic://deck/month/2021-07`, `picnic://deck/album/<id>`, `picnic://archive`, `picnic://settings`, `picnic://storage` and `picnic://tab/<today|explore|shrink|me>`.
 - **In-app self-update** (Settings → Updates). No account or token needed: Picnic checks this public repo's rolling `latest` release at launch (at most every 6 hours) and shows a banner when a newer build exists. Inside LiveContainer it downloads the IPA, verifies its size and SHA-256, unpacks and validates it, swaps it in for the running bundle with rollback, and hands off to LiveContainer, which re-signs it. Any failure gets a diagnostics screen and fallbacks. See [docs/SELF_UPDATE.md](docs/SELF_UPDATE.md).
 
 ## Design system: "Midnight Picnic"
@@ -252,6 +265,7 @@ The app requires `version`, `build`, `size` and `sha256`. It also accepts `build
     │   ├── Onboarding/  Settings/  Stats/
     │   ├── SmartStacks/  Search/  People/  MemoryMap/  Basket/
     │   ├── Keepsake/  Rewind/  VideoShrink/  LivePhotoShrink/  Garden/
+    │   ├── Storage/                         "Where your space goes": per-resource measurer (actor + disk cache), breakdown, grids
     │   ├── Intents/                         App Intents + router
     │   └── Update/                          banner, update sheet, failure screen, log view
     └── Resources/                Info.plist, Assets.xcassets, bundled fonts (OFL)
