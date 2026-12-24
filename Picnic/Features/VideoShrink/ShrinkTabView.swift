@@ -157,6 +157,7 @@ struct ShrinkTabView: View {
                     measuring: library.hasLoaded ? nil : (done: library.measured, total: library.total)
                 )
                 .padding(.bottom, Spacing.sm)
+                StorageShrinkLink()
 
                 if library.isAllTidy {
                     ShrinkAllTidyCard(hiddenCount: library.hiddenCopyCount + library.shrunkOriginalCount)
