@@ -46,6 +46,9 @@ struct ExploreView: View {
             .scrollIndicators(.hidden)
             .picnicBackground()
             .navigationTitle("Explore")
+            .navigationDestination(isPresented: Bindable(appState).isEditedPhotosShown) {
+                FlattenIntroView()
+            }
             .task(id: refreshKey) {
                 let decided = Set(decidedRecords.map(\.assetID))
                 await progress.refresh(photos: photos, decided: decided)

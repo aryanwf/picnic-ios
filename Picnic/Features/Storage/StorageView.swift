@@ -281,10 +281,9 @@ struct StorageView: View {
                 appState.show(.shrink)
             }
         case .editOriginals:
-            Label("Tools coming", systemImage: "hammer")
-                .font(PicnicFont.caption)
-                .foregroundStyle(PicnicColor.textTertiary)
-                .padding(.bottom, Spacing.xs)
+            actionButton("Keep only edits", systemImage: "wand.and.stars", hint: "Opens Edited photos in Explore, which explains how it works before anything changes.") {
+                appState.showEditedPhotos()
+            }
         default:
             EmptyView()
         }
